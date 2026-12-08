@@ -132,9 +132,18 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty] private string _optimizationProgressText = string.Empty;
     [ObservableProperty] private string _protonRouteSummary = "Nenhuma rota Proton otimizada ainda.";
     [ObservableProperty] private CatalogRouteDisplayItem? _selectedCatalogRoute;
+    [ObservableProperty] private string _activeRouteServerName = "Nenhuma rota selecionada";
+    [ObservableProperty] private string _activeRoutePingBadge = string.Empty;
+    [ObservableProperty] private string _activeRouteLoadBadge = string.Empty;
+    [ObservableProperty] private string _activeRouteSpeedBadge = string.Empty;
+    [ObservableProperty] private bool _hasActiveRouteMetrics;
 
-    // Slice 3 — Tray, Autostart, WireSock Installer, Velopack Updates
+    // Slice 3 — Tray, Autostart, WireSock Installer, Velopack Updates & Modal Overlay
+    [ObservableProperty] private bool _isSettingsOpen;
     [ObservableProperty] private string _trayTooltip = "SharpLiveBypass — Inativo";
+    [ObservableProperty] private string _versionMetaLine = $"GO LIVE · BRASIL · V{AppUpdateService.GetCurrentVersionDisplay().ToUpperInvariant()}";
+    [ObservableProperty] private string _heroHeading = "Proteja sua conexão";
+    [ObservableProperty] private string _heroButtonLabel = "▶  Ativar Bypass";
     [ObservableProperty] private bool _startWithWindows;
     [ObservableProperty] private bool _minimizeToTrayOnClose = true;
     [ObservableProperty] private bool _autoRelaunchDiscord = true;
@@ -152,6 +161,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public ObservableCollection<CatalogRouteDisplayItem> CatalogRoutes { get; } = [];
 
     public bool IsCustomMode => !IsProtonMode;
+    public string ProtonTabTag => IsProtonMode ? "Active" : string.Empty;
+    public string CustomTabTag => IsCustomMode ? "Active" : string.Empty;
     public bool IsProtonLoggedOut => !IsProtonLoggedIn;
     public bool CanToggleTunnel => !IsBusy && !IsOptimizing && !IsInstallingWireSock && (IsTunnelActive || (HasValidConfig && HasCompatibleWireSock));
     public bool CanRunProtonAction => !IsBusy && !IsOptimizing && !IsInstallingWireSock && IsProtonLoggedIn;
@@ -276,6 +287,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     partial void OnIsProtonModeChanged(bool value)
     {
         OnPropertyChanged(nameof(IsCustomMode));
+        OnPropertyChanged(nameof(ProtonTabTag));
+        OnPropertyChanged(nameof(CustomTabTag));
         if (!_suppressSettingsSave)
         {
             SaveSettings(_settings with { VpnMode = value ? VpnMode.Proton : VpnMode.Custom });
@@ -324,6 +337,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             await RunStartupRestoreAsync();
         }
     }
+
+    [RelayCommand]
+    private void OpenSettings() => IsSettingsOpen = true;
+
+    [RelayCommand]
+    private void CloseSettings() => IsSettingsOpen = false;
 
     [RelayCommand]
     private void ShowWindow() => ShowWindowRequested?.Invoke();
@@ -1090,6 +1109,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (r is null)
         {
             ProtonRouteSummary = "Nenhuma rota Proton gerada ainda.";
+            ActiveRouteServerName = "Nenhuma rota selecionada";
+            ActiveRoutePingBadge = string.Empty;
+            ActiveRouteLoadBadge = string.Empty;
+            ActiveRouteSpeedBadge = string.Empty;
+            HasActiveRouteMetrics = false;
             return;
         }
 
@@ -1097,6 +1121,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             ? $" • ↓ {r.DownloadMbps:0.0} / ↑ {r.UploadMbps:0.0} Mbps"
             : string.Empty;
         ProtonRouteSummary = $"{r.Server} ({r.Country}{(string.IsNullOrWhiteSpace(r.City) ? "" : $", {r.City}")}) • {r.PingMs} ms{speedPart}";
+
+        ActiveRouteServerName = r.Server;
+        ActiveRoutePingBadge = r.PingMs > 0 ? $"{r.PingMs} ms" : string.Empty;
+        ActiveRouteLoadBadge = r.Load > 0 ? $"{r.Load}% carga" : string.Empty;
+        ActiveRouteSpeedBadge = r.DownloadMbps is > 0 ? $"↓ {r.DownloadMbps:0.0} Mbps" : string.Empty;
+        HasActiveRouteMetrics = true;
     }
 
     private void OnFailoverNotice(string message)
@@ -1176,7 +1206,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (IsTunnelActive)
         {
             StatusTitle = "Túnel Ativo";
+            HeroHeading = "Conexão protegida";
             ActionButtonText = "Desativar Túnel";
+            HeroButtonLabel = "■  Desativar Bypass";
             TrayTooltip = "SharpLiveBypass — Túnel Ativo";
             StatusAccentBrush = new SolidColorBrush(Color.FromRgb(46, 184, 92));
             RefreshLiveHealth();
@@ -1184,14 +1216,16 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         else
         {
             StatusTitle = "Inativo";
+            HeroHeading = "Proteja sua conexão";
             ActionButtonText = "Ativar Túnel";
+            HeroButtonLabel = "▶  Ativar Bypass";
             TrayTooltip = "SharpLiveBypass — Inativo";
             StatusAccentBrush = new SolidColorBrush(Color.FromRgb(130, 130, 140));
             StatusDetail = !HasCompatibleWireSock
-                ? "WireSock SDK não detectado neste PC."
+                ? "WireSock SDK não detectado. Abra Configurações (⚙) para instalar."
                 : !HasValidConfig
-                    ? "Configure sua conta Proton ou importe um arquivo .conf para começar."
-                    : "Pronto para ativar o túnel WireGuard apenas para o Discord.";
+                    ? "Escolha uma rota Proton ou importe um arquivo .conf ao lado."
+                    : "Libere o Go Live no Discord usando a rota escolhida ao lado.";
         }
     }
 

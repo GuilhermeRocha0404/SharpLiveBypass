@@ -4,10 +4,13 @@
         xmlns:tb="clr-namespace:H.NotifyIcon;assembly=H.NotifyIcon.Wpf"
         Title="SharpLiveBypass"
         Icon="pack://application:,,,/Assets/app.ico"
-        Width="510"
-        Height="740"
-        MinWidth="450"
-        MinHeight="580"
+        Background="{StaticResource CanvasBrush}"
+        Foreground="{StaticResource InkBrush}"
+        FontFamily="Segoe UI Variable Text, Segoe UI, Arial"
+        Width="820"
+        Height="640"
+        MinWidth="740"
+        MinHeight="560"
         AllowDrop="True"
         Drop="Window_Drop"
         DragOver="Window_DragOver"
@@ -17,6 +20,17 @@
     </Window.Resources>
 
     <Grid>
+        <!-- Fundo com brilho radial sutil no topo (inspirado no GoLiveBypass Dark OLED) -->
+        <Border IsHitTestVisible="False">
+            <Border.Background>
+                <RadialGradientBrush Center="0.5,0.08" GradientOrigin="0.5,0.08" RadiusX="0.55" RadiusY="0.48">
+                    <GradientStop Color="#1F5865F2" Offset="0" />
+                    <GradientStop Color="#000F0F12" Offset="1" />
+                </RadialGradientBrush>
+            </Border.Background>
+        </Border>
+
+        <!-- Ícone da Bandeja do Sistema -->
         <tb:TaskbarIcon x:Name="TrayIcon"
                         IconSource="pack://application:,,,/Assets/app.ico"
                         ToolTipText="{Binding TrayTooltip}"
@@ -39,376 +53,628 @@
             </tb:TaskbarIcon.ContextMenu>
         </tb:TaskbarIcon>
 
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="20">
-            <!-- Header -->
-            <Grid Margin="0,0,0,16">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+        <!-- Conteúdo Principal -->
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Grid Margin="26,20,26,20" MaxWidth="780">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
 
-                <Ellipse Width="14"
-                         Height="14"
-                         VerticalAlignment="Center"
-                         Margin="0,0,10,0"
-                         Fill="{Binding StatusAccentBrush}" />
+                <!-- Botão Configurações (canto superior esquerdo, estilo original) -->
+                <Button Grid.Row="0"
+                        Style="{StaticResource CircleIconButtonStyle}"
+                        Command="{Binding OpenSettingsCommand}"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Top"
+                        ToolTip="Configurações, atualizações e diagnóstico">
+                    <TextBlock Text="⚙" FontSize="17" Margin="0,-1,0,0" />
+                </Button>
 
-                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Text="SharpLiveBypass"
-                               FontSize="20"
-                               FontWeight="SemiBold" />
-                    <TextBlock Text="Túnel WireGuard nativo (.NET 11) para o Discord"
-                               FontSize="12"
-                               Opacity="0.7" />
-                </StackPanel>
-
-                <Button Grid.Column="2"
-                        Content="Atualizar"
-                        Command="{Binding RefreshEnvironmentCommand}"
-                        Padding="12,6"
-                        VerticalAlignment="Center" />
-            </Grid>
-
-            <!-- Status & Primary Action Card -->
-            <Border BorderThickness="1"
-                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
-                    CornerRadius="8"
-                    Padding="16"
-                    Margin="0,0,0,12">
-                <StackPanel>
-                    <TextBlock Text="{Binding StatusTitle}"
-                               FontSize="18"
-                               FontWeight="SemiBold"
-                               Margin="0,0,0,4" />
-                    <TextBlock Text="{Binding StatusDetail}"
-                               TextWrapping="Wrap"
-                               Opacity="0.8"
-                               Margin="0,0,0,14" />
-
-                    <Button Content="{Binding ActionButtonText}"
-                            Command="{Binding ToggleTunnelCommand}"
-                            IsEnabled="{Binding CanToggleTunnel}"
-                            FontSize="14"
-                            FontWeight="SemiBold"
-                            Padding="16,10"
-                            HorizontalAlignment="Stretch" />
-                </StackPanel>
-            </Border>
-
-            <!-- Feedback Banner -->
-            <Border BorderThickness="1"
-                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
-                    CornerRadius="8"
-                    Padding="12"
-                    Margin="0,0,0,12">
-                <Border.Style>
-                    <Style TargetType="Border">
-                        <Setter Property="Visibility" Value="Visible" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding BannerMessage}" Value="{x:Null}">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding BannerMessage}" Value="">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Border.Style>
-                <TextBlock Text="{Binding BannerMessage}"
-                           TextWrapping="Wrap"
-                           FontSize="12.5" />
-            </Border>
-
-            <!-- Mode Selector + Profile / Proton Card -->
-            <Border BorderThickness="1"
-                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
-                    CornerRadius="8"
-                    Padding="16"
-                    Margin="0,0,0,12">
-                <StackPanel>
-                    <Grid Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="8" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Button Grid.Column="0"
-                                Content="Proton VPN"
-                                Command="{Binding SelectProtonModeCommand}"
-                                Padding="10,7" />
-                        <Button Grid.Column="2"
-                                Content="Arquivo .conf manual"
-                                Command="{Binding SelectCustomModeCommand}"
-                                Padding="10,7" />
-                    </Grid>
-
-                    <!-- CUSTOM .CONF PANEL -->
-                    <StackPanel Visibility="{Binding IsCustomMode, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Text="Perfil WireGuard (.conf)"
-                                   FontSize="14"
-                                   FontWeight="SemiBold"
-                                   Margin="0,0,0,6" />
-                        <TextBlock Text="{Binding ConfigSummary}"
-                                   TextWrapping="Wrap"
-                                   Opacity="0.85"
-                                   Margin="0,0,0,12" />
-
-                        <Button Content="Importar .conf já configurado do GoLiveBypass"
-                                Command="{Binding ImportFromLegacyGoLiveCommand}"
-                                Visibility="{Binding CanImportFromLegacyGoLive, Converter={StaticResource BoolToVis}}"
-                                Padding="12,8"
-                                Margin="0,0,0,8"
-                                HorizontalAlignment="Stretch" />
-
-                        <Button Content="Escolher arquivo .conf (ou arraste aqui)..."
-                                Command="{Binding BrowseConfigFileCommand}"
-                                Padding="12,8"
-                                HorizontalAlignment="Stretch" />
+                <!-- Cabeçalho Centralizado -->
+                <StackPanel Grid.Row="0" HorizontalAlignment="Center" Margin="0,4,0,22">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,4">
+                        <Image Source="pack://application:,,,/Assets/app.ico"
+                               Width="24"
+                               Height="24"
+                               Margin="0,0,9,0"
+                               VerticalAlignment="Center" />
+                        <TextBlock Text="SharpLiveBypass"
+                                   FontSize="24"
+                                   FontWeight="Bold"
+                                   Foreground="{StaticResource InkStrongBrush}"
+                                   VerticalAlignment="Center" />
                     </StackPanel>
+                    <TextBlock Text="{Binding VersionMetaLine}"
+                               FontSize="11"
+                               FontWeight="Medium"
+                               Foreground="{StaticResource FaintBrush}"
+                               HorizontalAlignment="Center"
+                               Margin="0,0,0,8" />
+                    <TextBlock Text="Devolve o Go Live e a câmera no Discord, no Brasil."
+                               FontSize="14"
+                               Foreground="{StaticResource MutedBrush}"
+                               HorizontalAlignment="Center" />
+                </StackPanel>
 
-                    <!-- PROTON VPN PANEL -->
-                    <StackPanel Visibility="{Binding IsProtonMode, Converter={StaticResource BoolToVis}}">
-                        <!-- Logged Out: Login Form -->
-                        <StackPanel Visibility="{Binding IsProtonLoggedOut, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="Entrar na conta ProtonVPN"
-                                       FontSize="14"
+                <!-- Grid Principal em 2 Colunas -->
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="0.95*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="1.15*" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- COLUNA ESQUERDA: AÇÃO PRINCIPAL -->
+                    <Border Grid.Column="0" Style="{StaticResource SurfaceCardStyle}">
+                        <Grid>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="AÇÃO PRINCIPAL"
+                                           Style="{StaticResource KickerTextStyle}"
+                                           HorizontalAlignment="Center"
+                                           Margin="0,0,0,6" />
+                                <TextBlock Text="{Binding HeroHeading}"
+                                           FontSize="17"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource InkStrongBrush}"
+                                           HorizontalAlignment="Center"
+                                           Margin="0,0,0,8" />
+                                <TextBlock Text="{Binding StatusDetail}"
+                                           FontSize="12.5"
+                                           Foreground="{StaticResource MutedBrush}"
+                                           TextAlignment="Center"
+                                           TextWrapping="Wrap"
+                                           Margin="4,0,4,22" />
+
+                                <!-- Botão Hero Ativar/Desativar Bypass -->
+                                <Button Content="{Binding HeroButtonLabel}"
+                                        Style="{StaticResource HeroTunnelButtonStyle}"
+                                        Command="{Binding ToggleTunnelCommand}"
+                                        IsEnabled="{Binding CanToggleTunnel}"
+                                        Margin="0,0,0,18" />
+
+                                <!-- Toggle Iniciar com o sistema -->
+                                <CheckBox Content="Iniciar com o sistema"
+                                          Style="{StaticResource ModernToggleSwitchStyle}"
+                                          IsChecked="{Binding StartWithWindows}"
+                                          HorizontalAlignment="Center"
+                                          Margin="0,0,0,16" />
+
+                                <!-- Indicador discreto de escopo -->
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <Ellipse Width="6"
+                                             Height="6"
+                                             Fill="{Binding StatusAccentBrush}"
+                                             VerticalAlignment="Center"
+                                             Margin="0,0,7,0" />
+                                    <TextBlock Text="Só o Discord usa o túnel."
+                                               FontSize="11.5"
+                                               Foreground="{StaticResource MutedBrush}"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+
+                                <!-- Aviso direto se faltar WireSock -->
+                                <Button Content="{Binding InstallWireSockButtonText}"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Command="{Binding InstallWireSockCommand}"
+                                        IsEnabled="{Binding CanInstallWireSock}"
+                                        Visibility="{Binding ShowInstallWireSockButton, Converter={StaticResource BoolToVis}}"
+                                        Margin="0,16,0,0" />
+                                <TextBlock Text="{Binding WireSockInstallProgressText}"
+                                           Visibility="{Binding IsInstallingWireSock, Converter={StaticResource BoolToVis}}"
+                                           FontSize="11"
+                                           Foreground="{StaticResource MutedBrush}"
+                                           TextAlignment="Center"
+                                           TextWrapping="Wrap"
+                                           Margin="0,6,0,0" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- COLUNA DIREITA: CONEXÃO SEGURA -->
+                    <Border Grid.Column="2" Style="{StaticResource SurfaceCardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="CONEXÃO SEGURA"
+                                       Style="{StaticResource KickerTextStyle}"
+                                       Margin="0,0,0,3" />
+                            <TextBlock Text="Escolha como rotear o Discord"
+                                       FontSize="15.5"
                                        FontWeight="SemiBold"
-                                       Margin="0,0,0,8" />
+                                       Foreground="{StaticResource InkStrongBrush}"
+                                       Margin="0,0,0,14" />
 
-                            <TextBlock Text="Usuário ou e-mail Proton" FontSize="12" Opacity="0.75" Margin="0,0,0,4" />
-                            <TextBox Text="{Binding ProtonUsernameInput, UpdateSourceTrigger=PropertyChanged}"
-                                     Margin="0,0,0,8"
-                                     Padding="8,6" />
+                            <!-- Segmented Control de Modo -->
+                            <Border Background="{StaticResource CanvasBrush}"
+                                    BorderBrush="{StaticResource LineBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="4"
+                                    Margin="0,0,0,14">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="4" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button Grid.Column="0"
+                                            Content="⚡  Proton Otimizado"
+                                            Tag="{Binding ProtonTabTag}"
+                                            Style="{StaticResource ModeTabButtonStyle}"
+                                            Command="{Binding SelectProtonModeCommand}" />
+                                    <Button Grid.Column="2"
+                                            Content="📄  Arquivo .conf"
+                                            Tag="{Binding CustomTabTag}"
+                                            Style="{StaticResource ModeTabButtonStyle}"
+                                            Command="{Binding SelectCustomModeCommand}" />
+                                </Grid>
+                            </Border>
 
-                            <TextBlock Text="Senha (enviada por canal privado stdin)" FontSize="12" Opacity="0.75" Margin="0,0,0,4" />
-                            <PasswordBox x:Name="ProtonPasswordBox"
-                                         Margin="0,0,0,8"
-                                         Padding="8,6" />
+                            <!-- PAINEL: ARQUIVO .CONF MANUAL -->
+                            <StackPanel Visibility="{Binding IsCustomMode, Converter={StaticResource BoolToVis}}">
+                                <Border Background="{StaticResource CanvasBrush}"
+                                        BorderBrush="{StaticResource LineBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="10"
+                                        Padding="12"
+                                        Margin="0,0,0,12">
+                                    <StackPanel>
+                                        <TextBlock Text="PERFIL WIREGUARD (.CONF)"
+                                                   Style="{StaticResource KickerTextStyle}"
+                                                   Margin="0,0,0,4" />
+                                        <TextBlock Text="{Binding ConfigSummary}"
+                                                   FontSize="12.5"
+                                                   Foreground="{StaticResource InkStrongBrush}"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
 
-                            <StackPanel Visibility="{Binding NeedsTwoFactor, Converter={StaticResource BoolToVis}}"
-                                        Margin="0,0,0,8">
-                                <TextBlock Text="Código 2FA (6 dígitos)" FontSize="12" Opacity="0.75" Margin="0,0,0,4" />
-                                <TextBox Text="{Binding ProtonTwoFactorCode, UpdateSourceTrigger=PropertyChanged}"
-                                         Padding="8,6" />
+                                <Button Content="Importar .conf já configurado do GoLiveBypass"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Command="{Binding ImportFromLegacyGoLiveCommand}"
+                                        Visibility="{Binding CanImportFromLegacyGoLive, Converter={StaticResource BoolToVis}}"
+                                        Margin="0,0,0,8" />
+
+                                <Button Content="Escolher arquivo .conf (ou arraste aqui)..."
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Command="{Binding BrowseConfigFileCommand}" />
                             </StackPanel>
 
-                            <Button Content="Entrar na ProtonVPN"
-                                    Click="ProtonLoginButton_Click"
-                                    Padding="12,8"
-                                    HorizontalAlignment="Stretch" />
-                        </StackPanel>
+                            <!-- PAINEL: PROTON OTIMIZADO -->
+                            <StackPanel Visibility="{Binding IsProtonMode, Converter={StaticResource BoolToVis}}">
+                                <!-- Deslogado: Login -->
+                                <StackPanel Visibility="{Binding IsProtonLoggedOut, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="Usuário ou e-mail Proton"
+                                               FontSize="11.5"
+                                               Foreground="{StaticResource MutedBrush}"
+                                               Margin="0,0,0,4" />
+                                    <TextBox Text="{Binding ProtonUsernameInput, UpdateSourceTrigger=PropertyChanged}"
+                                             Style="{StaticResource DarkTextBoxStyle}"
+                                             Margin="0,0,0,8" />
 
-                        <!-- Logged In: Route Controls -->
-                        <StackPanel Visibility="{Binding IsProtonLoggedIn, Converter={StaticResource BoolToVis}}">
-                            <Grid Margin="0,0,0,10">
+                                    <TextBlock Text="Senha (enviada por canal privado stdin)"
+                                               FontSize="11.5"
+                                               Foreground="{StaticResource MutedBrush}"
+                                               Margin="0,0,0,4" />
+                                    <PasswordBox x:Name="ProtonPasswordBox"
+                                                 Style="{StaticResource DarkPasswordBoxStyle}"
+                                                 Margin="0,0,0,8" />
+
+                                    <StackPanel Visibility="{Binding NeedsTwoFactor, Converter={StaticResource BoolToVis}}"
+                                                Margin="0,0,0,8">
+                                        <TextBlock Text="Código 2FA (6 dígitos)"
+                                                   FontSize="11.5"
+                                                   Foreground="{StaticResource MutedBrush}"
+                                                   Margin="0,0,0,4" />
+                                        <TextBox Text="{Binding ProtonTwoFactorCode, UpdateSourceTrigger=PropertyChanged}"
+                                                 Style="{StaticResource DarkTextBoxStyle}" />
+                                    </StackPanel>
+
+                                    <Button Content="Entrar na ProtonVPN"
+                                            Style="{StaticResource SecondaryButtonStyle}"
+                                            Click="ProtonLoginButton_Click"
+                                            Margin="0,4,0,0" />
+                                </StackPanel>
+
+                                <!-- Logado: Controle de Rotas -->
+                                <StackPanel Visibility="{Binding IsProtonLoggedIn, Converter={StaticResource BoolToVis}}">
+                                    <!-- Linha da conta conectada -->
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Ellipse Width="8"
+                                                 Height="8"
+                                                 Fill="#22C55E"
+                                                 VerticalAlignment="Center"
+                                                 Margin="0,0,10,0" />
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="Conta conectada"
+                                                           FontSize="11"
+                                                           Foreground="{StaticResource MutedBrush}" />
+                                                <TextBlock Text=" · "
+                                                           FontSize="11"
+                                                           Foreground="{StaticResource FaintBrush}" />
+                                                <TextBlock Text="{Binding ProtonPlanBadge}"
+                                                           FontSize="11"
+                                                           Foreground="{StaticResource MutedBrush}" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding ProtonLoggedUsername}"
+                                                       FontSize="12.5"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{StaticResource InkStrongBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <Button Grid.Column="2"
+                                                Content="Sair"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                Command="{Binding LogoutProtonCommand}"
+                                                Padding="10,4"
+                                                FontSize="11.5"
+                                                VerticalAlignment="Center" />
+                                    </Grid>
+
+                                    <!-- Escolha de rota + Otimizar -->
+                                    <TextBlock Text="Escolha sua rota"
+                                               FontSize="12"
+                                               Foreground="{StaticResource MutedBrush}"
+                                               Margin="0,0,0,6" />
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <ComboBox Grid.Column="0"
+                                                  ItemsSource="{Binding CountryOptions}"
+                                                  SelectedItem="{Binding SelectedCountry}"
+                                                  Height="34" />
+                                        <Button Grid.Column="2"
+                                                Content="↻  Otimizar rota"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                Command="{Binding OptimizeProtonRouteCommand}"
+                                                IsEnabled="{Binding CanRunProtonAction}"
+                                                Height="34" />
+                                    </Grid>
+
+                                    <!-- Progresso da otimização -->
+                                    <StackPanel Visibility="{Binding IsOptimizing, Converter={StaticResource BoolToVis}}"
+                                                Margin="0,0,0,10">
+                                        <Grid Margin="0,0,0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding OptimizationProgressText}"
+                                                       FontSize="11"
+                                                       Foreground="{StaticResource MutedBrush}"
+                                                       TextWrapping="Wrap"
+                                                       VerticalAlignment="Center" />
+                                            <Button Grid.Column="1"
+                                                    Content="Cancelar"
+                                                    Style="{StaticResource SecondaryButtonStyle}"
+                                                    Command="{Binding CancelProtonOptimizationCommand}"
+                                                    Padding="8,3"
+                                                    FontSize="11"
+                                                    Margin="8,0,0,0" />
+                                        </Grid>
+                                        <ProgressBar Minimum="0"
+                                                     Maximum="100"
+                                                     Value="{Binding OptimizationProgressPercent}"
+                                                     Height="5" />
+                                    </StackPanel>
+
+                                    <!-- Mini-card ROTA ATIVA com pílulas (estilo gui-v2.png) -->
+                                    <Border Background="{StaticResource CanvasBrush}"
+                                            BorderBrush="{StaticResource LineBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="10"
+                                            Padding="12,10"
+                                            Margin="0,0,0,10">
+                                        <StackPanel>
+                                            <TextBlock Text="ROTA ATIVA"
+                                                       Style="{StaticResource KickerTextStyle}"
+                                                       Margin="0,0,0,5" />
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding ActiveRouteServerName}"
+                                                           FontSize="13.5"
+                                                           FontWeight="Bold"
+                                                           Foreground="{StaticResource InkStrongBrush}"
+                                                           VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <StackPanel Grid.Column="1"
+                                                            Orientation="Horizontal"
+                                                            Visibility="{Binding HasActiveRouteMetrics, Converter={StaticResource BoolToVis}}">
+                                                    <Border Background="{StaticResource PillGreenBgBrush}"
+                                                            CornerRadius="10"
+                                                            Padding="8,3"
+                                                            Margin="6,0,0,0">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding ActiveRoutePingBadge}" Value="">
+                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <TextBlock Text="{Binding ActiveRoutePingBadge}"
+                                                                   FontSize="11"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{StaticResource PillGreenInkBrush}" />
+                                                    </Border>
+                                                    <Border Background="{StaticResource PillMutedBgBrush}"
+                                                            CornerRadius="10"
+                                                            Padding="8,3"
+                                                            Margin="6,0,0,0">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding ActiveRouteLoadBadge}" Value="">
+                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <TextBlock Text="{Binding ActiveRouteLoadBadge}"
+                                                                   FontSize="11"
+                                                                   Foreground="{StaticResource MutedBrush}" />
+                                                    </Border>
+                                                </StackPanel>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Escolher servidor manualmente -->
+                                    <Expander Header="Escolher servidor manualmente"
+                                              Foreground="{StaticResource MutedBrush}"
+                                              FontSize="12"
+                                              IsExpanded="False">
+                                        <StackPanel Margin="0,8,0,0">
+                                            <Button Content="Carregar lista de servidores"
+                                                    Style="{StaticResource SecondaryButtonStyle}"
+                                                    Command="{Binding LoadRouteCatalogCommand}"
+                                                    IsEnabled="{Binding CanRunProtonAction}"
+                                                    Margin="0,0,0,6" />
+                                            <ListBox ItemsSource="{Binding CatalogRoutes}"
+                                                     SelectedItem="{Binding SelectedCatalogRoute}"
+                                                     Background="{StaticResource CanvasBrush}"
+                                                     Foreground="{StaticResource InkBrush}"
+                                                     BorderBrush="{StaticResource LineBrush}"
+                                                     Height="110"
+                                                     FontSize="11.5"
+                                                     Margin="0,0,0,6" />
+                                            <Button Content="Validar e usar rota selecionada"
+                                                    Style="{StaticResource SecondaryButtonStyle}"
+                                                    Command="{Binding ApplySelectedCatalogRouteCommand}"
+                                                    IsEnabled="{Binding CanApplySelectedCatalogRoute}" />
+                                        </StackPanel>
+                                    </Expander>
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- Banner de Feedback Estilizado (Verde sucesso / Vermelho erro) -->
+                            <Border CornerRadius="10"
+                                    BorderThickness="1"
+                                    Padding="12,10"
+                                    Margin="0,12,0,0">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                        <Setter Property="Background" Value="{StaticResource OkBgBrush}" />
+                                        <Setter Property="BorderBrush" Value="{StaticResource OkBorderBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsBannerError}" Value="True">
+                                                <Setter Property="Background" Value="{StaticResource ErrBgBrush}" />
+                                                <Setter Property="BorderBrush" Value="{StaticResource ErrBorderBrush}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding BannerMessage}" Value="{x:Null}">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding BannerMessage}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TextBlock Text="{Binding BannerMessage}"
+                                           TextWrapping="Wrap"
+                                           FontSize="12">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{StaticResource OkInkBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsBannerError}" Value="True">
+                                                    <Setter Property="Foreground" Value="{StaticResource ErrInkBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Rodapé discreto (estilo original) -->
+                <StackPanel Grid.Row="2" Margin="0,18,0,0" HorizontalAlignment="Center">
+                    <TextBlock Text="O Discord reiniciará automaticamente ao ligar o bypass. Fechar a janela esconde o app na bandeja, junto do relógio — para desligar tudo, saia pelo ícone de lá."
+                               FontSize="11.5"
+                               Foreground="{StaticResource FaintBrush}"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap"
+                               MaxWidth="640" />
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+
+        <!-- MODAL OVERLAY: CONFIGURAÇÕES, ATUALIZAÇÕES, AMBIENTE E LOGS -->
+        <Grid Visibility="{Binding IsSettingsOpen, Converter={StaticResource BoolToVis}}"
+              Background="#B8000000">
+            <Border Style="{StaticResource SurfaceCardStyle}"
+                    Width="540"
+                    MaxHeight="560"
+                    VerticalAlignment="Center"
+                    HorizontalAlignment="Center">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Topo do modal -->
+                    <Grid Grid.Row="0" Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="CONFIGURAÇÕES" Style="{StaticResource KickerTextStyle}" />
+                            <TextBlock Text="Preferências, atualizações e diagnóstico"
+                                       FontSize="15.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource InkStrongBrush}" />
+                        </StackPanel>
+                        <Button Grid.Column="1"
+                                Content="✕"
+                                Style="{StaticResource CircleIconButtonStyle}"
+                                Command="{Binding CloseSettingsCommand}"
+                                ToolTip="Fechar configurações" />
+                    </Grid>
+
+                    <!-- Corpo rolável do modal -->
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="0,0,6,0">
+                            <!-- Preferências -->
+                            <TextBlock Text="COMPORTAMENTO" Style="{StaticResource KickerTextStyle}" Margin="0,0,0,8" />
+                            <CheckBox Content="Iniciar com o Windows (minimizado na bandeja)"
+                                      Style="{StaticResource ModernToggleSwitchStyle}"
+                                      IsChecked="{Binding StartWithWindows}"
+                                      Margin="0,0,0,8" />
+                            <CheckBox Content="Minimizar para a bandeja ao fechar a janela (X)"
+                                      Style="{StaticResource ModernToggleSwitchStyle}"
+                                      IsChecked="{Binding MinimizeToTrayOnClose}"
+                                      Margin="0,0,0,8" />
+                            <CheckBox Content="Reiniciar o Discord automaticamente ao ativar o túnel"
+                                      Style="{StaticResource ModernToggleSwitchStyle}"
+                                      IsChecked="{Binding AutoRelaunchDiscord}"
+                                      Margin="0,0,0,8" />
+                            <CheckBox Content="Ativar túnel automaticamente no login (pede UAC)"
+                                      Style="{StaticResource ModernToggleSwitchStyle}"
+                                      IsChecked="{Binding RestoreTunnelOnStartup}"
+                                      Margin="0,0,0,8" />
+                            <CheckBox Content="Evitar rotas gratuitas do México (MX)"
+                                      Style="{StaticResource ModernToggleSwitchStyle}"
+                                      IsChecked="{Binding ProtonAvoidFreeMexico}"
+                                      Visibility="{Binding ShowFreeOnlyOptions, Converter={StaticResource BoolToVis}}"
+                                      Margin="0,0,0,8" />
+                            <CheckBox Content="Troca automática de rota se cair (failover sem UAC)"
+                                      Style="{StaticResource ModernToggleSwitchStyle}"
+                                      IsChecked="{Binding ProtonAutoFailover}"
+                                      Visibility="{Binding ShowFreeOnlyOptions, Converter={StaticResource BoolToVis}}"
+                                      Margin="0,0,0,14" />
+
+                            <Separator Background="{StaticResource LineBrush}" Margin="0,0,0,14" />
+
+                            <!-- Atualizações Velopack -->
+                            <TextBlock Text="ATUALIZAÇÕES DO APLICATIVO" Style="{StaticResource KickerTextStyle}" Margin="0,0,0,6" />
+                            <TextBlock Text="{Binding CurrentVersionDisplay}"
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource InkStrongBrush}"
+                                       Margin="0,0,0,4" />
+                            <TextBlock Text="{Binding UpdateStatusText}"
+                                       FontSize="11.5"
+                                       Foreground="{StaticResource MutedBrush}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,8" />
+                            <ComboBox ItemsSource="{Binding UpdateChannelOptions}"
+                                      SelectedItem="{Binding SelectedUpdateChannel}"
+                                      Margin="0,0,0,8" />
+                            <Grid Margin="0,0,0,14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Button Grid.Column="0"
+                                        Content="Verificar atualizações"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Command="{Binding CheckForUpdatesCommand}"
+                                        IsEnabled="{Binding CanCheckUpdates}" />
+                                <Button Grid.Column="2"
+                                        Content="Instalar e reiniciar"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Command="{Binding ApplyUpdateCommand}"
+                                        IsEnabled="{Binding CanApplyUpdate}" />
+                            </Grid>
+
+                            <Separator Background="{StaticResource LineBrush}" Margin="0,0,0,14" />
+
+                            <!-- Ambiente e Diagnóstico -->
+                            <Grid Margin="0,0,0,6">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <TextBlock Text="{Binding ProtonLoggedUsername}"
-                                               FontSize="14"
-                                               FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding ProtonPlanBadge}"
-                                               FontSize="12"
-                                               Opacity="0.75" />
-                                </StackPanel>
+                                <TextBlock Text="AMBIENTE DETECTADO"
+                                           Style="{StaticResource KickerTextStyle}"
+                                           VerticalAlignment="Center" />
                                 <Button Grid.Column="1"
-                                        Content="Sair"
-                                        Command="{Binding LogoutProtonCommand}"
-                                        Padding="10,5"
-                                        VerticalAlignment="Center" />
+                                        Content="Reescanear ambiente"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Command="{Binding RefreshEnvironmentCommand}"
+                                        Padding="8,4"
+                                        FontSize="11" />
                             </Grid>
-
-                            <TextBlock Text="Rota ativa:" FontSize="12" Opacity="0.7" />
-                            <TextBlock Text="{Binding ProtonRouteSummary}"
+                            <TextBlock Text="{Binding WireSockSummary}"
+                                       FontSize="12"
+                                       Foreground="{StaticResource InkBrush}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,4" />
+                            <TextBlock Text="{Binding DiscordSummary}"
+                                       FontSize="12"
+                                       Foreground="{StaticResource MutedBrush}"
                                        TextWrapping="Wrap"
                                        Margin="0,0,0,10" />
 
-                            <TextBlock Text="Região preferida" FontSize="12" Opacity="0.75" Margin="0,0,0,4" />
-                            <ComboBox ItemsSource="{Binding CountryOptions}"
-                                      SelectedItem="{Binding SelectedCountry}"
-                                      Margin="0,0,0,8" />
+                            <Button Content="{Binding InstallWireSockButtonText}"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Command="{Binding InstallWireSockCommand}"
+                                    IsEnabled="{Binding CanInstallWireSock}"
+                                    Visibility="{Binding ShowInstallWireSockButton, Converter={StaticResource BoolToVis}}"
+                                    Margin="0,0,0,10" />
 
-                            <CheckBox Content="Evitar rotas gratuitas do México (MX)"
-                                      IsChecked="{Binding ProtonAvoidFreeMexico}"
-                                      Visibility="{Binding ShowFreeOnlyOptions, Converter={StaticResource BoolToVis}}"
-                                      Margin="0,0,0,4" />
-
-                            <CheckBox Content="Troca automática de rota (failover sem novo UAC)"
-                                      IsChecked="{Binding ProtonAutoFailover}"
-                                      Visibility="{Binding ShowFreeOnlyOptions, Converter={StaticResource BoolToVis}}"
-                                      Margin="0,0,0,10" />
-
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <Button Grid.Column="0"
-                                        Content="Otimizar melhor rota (teste de velocidade)"
-                                        Command="{Binding OptimizeProtonRouteCommand}"
-                                        IsEnabled="{Binding CanRunProtonAction}"
-                                        Padding="12,8" />
-                                <Button Grid.Column="1"
-                                        Content="Cancelar"
-                                        Command="{Binding CancelProtonOptimizationCommand}"
-                                        Visibility="{Binding IsOptimizing, Converter={StaticResource BoolToVis}}"
-                                        Margin="8,0,0,0"
-                                        Padding="10,8" />
-                            </Grid>
-
-                            <StackPanel Visibility="{Binding IsOptimizing, Converter={StaticResource BoolToVis}}"
-                                        Margin="0,0,0,10">
-                                <ProgressBar Minimum="0"
-                                             Maximum="100"
-                                             Value="{Binding OptimizationProgressPercent}"
-                                             Height="6"
-                                             Margin="0,0,0,4" />
-                                <TextBlock Text="{Binding OptimizationProgressText}"
-                                           FontSize="11.5"
-                                           Opacity="0.8"
-                                           TextWrapping="Wrap" />
-                            </StackPanel>
-
-                            <Expander Header="Escolher servidor manualmente" IsExpanded="False">
-                                <StackPanel Margin="0,8,0,0">
-                                    <Button Content="Carregar lista de servidores"
-                                            Command="{Binding LoadRouteCatalogCommand}"
-                                            IsEnabled="{Binding CanRunProtonAction}"
-                                            Padding="10,6"
-                                            Margin="0,0,0,8"
-                                            HorizontalAlignment="Stretch" />
-
-                                    <ListBox ItemsSource="{Binding CatalogRoutes}"
-                                             SelectedItem="{Binding SelectedCatalogRoute}"
-                                             Height="130"
-                                             FontSize="11.5"
-                                             Margin="0,0,0,8" />
-
-                                    <Button Content="Validar e usar rota selecionada"
-                                            Command="{Binding ApplySelectedCatalogRouteCommand}"
-                                            IsEnabled="{Binding CanApplySelectedCatalogRoute}"
-                                            Padding="10,6"
-                                            HorizontalAlignment="Stretch" />
-                                </StackPanel>
-                            </Expander>
+                            <!-- Logs -->
+                            <TextBlock Text="LOGS DE DIAGNÓSTICO (SEGREDOS OCULTOS)"
+                                       Style="{StaticResource KickerTextStyle}"
+                                       Margin="0,4,0,6" />
+                            <ListBox ItemsSource="{Binding LogLines}"
+                                     Background="{StaticResource CanvasBrush}"
+                                     Foreground="{StaticResource MutedBrush}"
+                                     BorderBrush="{StaticResource LineBrush}"
+                                     Height="120"
+                                     FontFamily="Consolas"
+                                     FontSize="11"
+                                     Margin="0,0,0,8" />
+                            <Button Content="Abrir pasta de logs"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Command="{Binding OpenLogsFolderCommand}"
+                                    HorizontalAlignment="Right" />
                         </StackPanel>
-                    </StackPanel>
-                </StackPanel>
+                    </ScrollViewer>
+                </Grid>
             </Border>
-
-            <!-- Environment Card -->
-            <Border BorderThickness="1"
-                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
-                    CornerRadius="8"
-                    Padding="16"
-                    Margin="0,0,0,12">
-                <StackPanel>
-                    <TextBlock Text="Ambiente detectado"
-                               FontSize="14"
-                               FontWeight="SemiBold"
-                               Margin="0,0,0,8" />
-                    <TextBlock Text="WireSock:" FontSize="12" Opacity="0.65" />
-                    <TextBlock Text="{Binding WireSockSummary}"
-                               TextWrapping="Wrap"
-                               Margin="0,0,0,8" />
-
-                    <Button Content="{Binding InstallWireSockButtonText}"
-                            Command="{Binding InstallWireSockCommand}"
-                            IsEnabled="{Binding CanInstallWireSock}"
-                            Visibility="{Binding ShowInstallWireSockButton, Converter={StaticResource BoolToVis}}"
-                            Padding="10,7"
-                            Margin="0,0,0,6"
-                            HorizontalAlignment="Stretch" />
-
-                    <TextBlock Text="{Binding WireSockInstallProgressText}"
-                               Visibility="{Binding IsInstallingWireSock, Converter={StaticResource BoolToVis}}"
-                               FontSize="11.5"
-                               Opacity="0.8"
-                               TextWrapping="Wrap"
-                               Margin="0,0,0,8" />
-
-                    <TextBlock Text="Discord:" FontSize="12" Opacity="0.65" />
-                    <TextBlock Text="{Binding DiscordSummary}"
-                               TextWrapping="Wrap" />
-                </StackPanel>
-            </Border>
-
-            <!-- Settings & Updates -->
-            <Expander Header="Configurações e Atualizações"
-                      IsExpanded="False"
-                      Margin="0,0,0,12">
-                <StackPanel Margin="0,10,0,0">
-                    <CheckBox Content="Iniciar com o Windows (minimizado na bandeja)"
-                              IsChecked="{Binding StartWithWindows}"
-                              Margin="0,0,0,6" />
-                    <CheckBox Content="Minimizar para a bandeja ao fechar a janela (X)"
-                              IsChecked="{Binding MinimizeToTrayOnClose}"
-                              Margin="0,0,0,6" />
-                    <CheckBox Content="Reiniciar o Discord automaticamente ao ativar o túnel"
-                              IsChecked="{Binding AutoRelaunchDiscord}"
-                              Margin="0,0,0,6" />
-                    <CheckBox Content="Ativar túnel automaticamente ao iniciar com o Windows (pede UAC no login)"
-                              IsChecked="{Binding RestoreTunnelOnStartup}"
-                              Margin="0,0,0,12" />
-
-                    <TextBlock Text="Canal de atualizações (GitHub GuilhermeRocha0404/SharpLiveBypass)"
-                               FontSize="12"
-                               Opacity="0.75"
-                               Margin="0,0,0,4" />
-                    <ComboBox ItemsSource="{Binding UpdateChannelOptions}"
-                              SelectedItem="{Binding SelectedUpdateChannel}"
-                              Margin="0,0,0,8" />
-
-                    <TextBlock Text="{Binding CurrentVersionDisplay}"
-                               FontSize="12"
-                               FontWeight="SemiBold"
-                               Margin="0,0,0,2" />
-                    <TextBlock Text="{Binding UpdateStatusText}"
-                               FontSize="11.5"
-                               Opacity="0.8"
-                               TextWrapping="Wrap"
-                               Margin="0,0,0,8" />
-
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="8" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Button Grid.Column="0"
-                                Content="Verificar atualizações"
-                                Command="{Binding CheckForUpdatesCommand}"
-                                IsEnabled="{Binding CanCheckUpdates}"
-                                Padding="10,6" />
-                        <Button Grid.Column="2"
-                                Content="Instalar e reiniciar"
-                                Command="{Binding ApplyUpdateCommand}"
-                                IsEnabled="{Binding CanApplyUpdate}"
-                                Padding="10,6" />
-                    </Grid>
-                </StackPanel>
-            </Expander>
-
-            <!-- Live Redacted Logs -->
-            <Expander Header="Logs de diagnóstico (segredos ocultos)"
-                      IsExpanded="False">
-                <StackPanel Margin="0,8,0,0">
-                    <ListBox ItemsSource="{Binding LogLines}"
-                             Height="140"
-                             FontFamily="Consolas"
-                             FontSize="11"
-                             Margin="0,0,0,8" />
-                    <Button Content="Abrir pasta de logs"
-                            Command="{Binding OpenLogsFolderCommand}"
-                            Padding="10,6"
-                            HorizontalAlignment="Right" />
-                </StackPanel>
-            </Expander>
-        </StackPanel>
-        </ScrollViewer>
+        </Grid>
     </Grid>
 </Window>
