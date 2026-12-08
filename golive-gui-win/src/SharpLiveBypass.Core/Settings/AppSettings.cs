@@ -49,7 +49,7 @@ public sealed record AppSettings
 
     // Slice 3 desktop preferences (pre-defined so settings.json needs no migration)
     public bool MinimizeToTrayOnClose { get; init; } = true;
-    public bool AutoRelaunchDiscord { get; init; } = false;
+    public bool AutoRelaunchDiscord { get; init; } = true;
     public bool RestoreTunnelOnStartup { get; init; } = false;
     public UpdateChannel UpdateChannel { get; init; } = UpdateChannel.Stable;
 }

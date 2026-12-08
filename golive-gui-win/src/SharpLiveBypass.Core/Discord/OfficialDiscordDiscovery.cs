@@ -74,6 +74,13 @@ public sealed class OfficialDiscordDiscovery
             Add(fullExe);
             Add(Path.GetDirectoryName(fullExe));
             Add(Path.GetFileName(fullExe));
+
+            // Only include Squirrel Update.exe as a full rooted path (never bare "Update.exe").
+            if (!string.IsNullOrWhiteSpace(install.SquirrelUpdaterPath) &&
+                Path.IsPathRooted(install.SquirrelUpdaterPath))
+            {
+                Add(Path.GetFullPath(install.SquirrelUpdaterPath));
+            }
         }
 
         return entries;

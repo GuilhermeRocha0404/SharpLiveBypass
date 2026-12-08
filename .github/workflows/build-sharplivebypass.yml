@@ -1,0 +1,205 @@
+name: SharpLiveBypass CI & Release
+
+on:
+  push:
+    branches:
+      - main
+      - feat/csharp-win-port
+    paths:
+      - "golive-gui-win/**"
+      - "tools/proton-confgen/**"
+      - ".github/workflows/build-sharplivebypass.yml"
+  pull_request:
+    branches:
+      - main
+      - feat/csharp-win-port
+    paths:
+      - "golive-gui-win/**"
+      - "tools/proton-confgen/**"
+      - ".github/workflows/build-sharplivebypass.yml"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag de release SemVer (ex.: v0.2.0 ou v0.2.0-beta.1)"
+        required: true
+        type: string
+      canal:
+        description: "Canal de publicação"
+        required: true
+        default: "beta"
+        type: choice
+        options:
+          - stable
+          - beta
+      rascunho:
+        description: "Criar como rascunho (Draft) no GitHub Releases"
+        required: true
+        default: true
+        type: boolean
+
+concurrency:
+  group: sharplivebypass-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
+jobs:
+  ci:
+    name: Build & Test (.NET 11 + Go)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "11.0.x"
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: tools/proton-confgen/go.mod
+
+      - name: Test proton-confgen (Go)
+        working-directory: tools/proton-confgen
+        shell: pwsh
+        run: go test ./...
+
+      - name: Build SharpLiveBypass (Release, 0 warnings)
+        working-directory: golive-gui-win
+        shell: pwsh
+        run: dotnet build SharpLiveBypass.slnx -c Release --no-incremental /warnaserror
+
+      - name: Test SharpLiveBypass (xUnit)
+        working-directory: golive-gui-win
+        shell: pwsh
+        run: dotnet test SharpLiveBypass.slnx -c Release --no-build --verbosity normal
+
+  release:
+    name: Package & Publish Release (Velopack)
+    if: github.event_name == 'workflow_dispatch'
+    needs: ci
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate release tag and channel
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = "${{ inputs.tag }}".Trim()
+          $canal = "${{ inputs.canal }}".Trim()
+
+          if ($tag -notmatch '^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$') {
+            throw "Tag inválida '$tag'. Use o formato SemVer, ex.: v0.2.0 ou v0.2.0-beta.1."
+          }
+
+          $version = $Matches[1]
+          $isPrerelease = ($canal -eq 'beta') -or ($version -match '-')
+          if ($canal -eq 'stable' -and $version -match '-') {
+            throw "Canal 'stable' não pode usar tag de pré-lançamento ('$tag'). Use canal 'beta'."
+          }
+
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "prerelease=$($isPrerelease.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "11.0.x"
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: tools/proton-confgen/go.mod
+
+      - name: Build proton-confgen.exe + SHA-256 manifest
+        working-directory: tools/proton-confgen
+        shell: pwsh
+        run: |
+          $version = "${{ steps.meta.outputs.version }}"
+          $outDir = Join-Path $env:GITHUB_WORKSPACE "proton-stage"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
+          $env:GOOS = "windows"
+          $env:GOARCH = "amd64"
+          $env:CGO_ENABLED = "0"
+
+          $exePath = Join-Path $outDir "proton-confgen.exe"
+          go build -buildvcs=false -trimpath -ldflags="-s -w -buildid=" -o $exePath .
+
+          $hash = (Get-FileHash -Algorithm SHA256 -Path $exePath).Hash.ToLowerInvariant()
+          $assetName = "proton-confgen-$version-win-x64.exe"
+
+          $manifest = [ordered]@{
+            version = $version
+            asset   = $assetName
+            sha256  = $hash
+          }
+          $manifest | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $outDir "proton-confgen-manifest.json") -Encoding UTF8
+
+      - name: Publish SharpLiveBypass self-contained (win-x64)
+        working-directory: golive-gui-win
+        shell: pwsh
+        run: |
+          $version = "${{ steps.meta.outputs.version }}"
+          $publishDir = Join-Path $env:GITHUB_WORKSPACE "publish-win-x64"
+
+          dotnet publish src/SharpLiveBypass.App/SharpLiveBypass.App.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:Version=$version `
+            -o $publishDir
+
+          $extraDir = Join-Path $publishDir "extra\proton-confgen"
+          New-Item -ItemType Directory -Force -Path $extraDir | Out-Null
+          Copy-Item (Join-Path $env:GITHUB_WORKSPACE "proton-stage\proton-confgen.exe") $extraDir -Force
+          Copy-Item (Join-Path $env:GITHUB_WORKSPACE "proton-stage\proton-confgen-manifest.json") $extraDir -Force
+
+      - name: Pack Velopack Setup & Portable + SHA256SUMS
+        working-directory: golive-gui-win
+        env:
+          DOTNET_ROLL_FORWARD: Major
+        shell: pwsh
+        run: |
+          $version = "${{ steps.meta.outputs.version }}"
+          $publishDir = Join-Path $env:GITHUB_WORKSPACE "publish-win-x64"
+          $releaseDir = Join-Path $env:GITHUB_WORKSPACE "releases-out"
+          New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
+
+          dotnet tool restore
+          dotnet tool run vpk pack `
+            --packId SharpLiveBypass `
+            --packTitle "SharpLiveBypass" `
+            --packVersion $version `
+            --runtime win-x64 `
+            --packDir $publishDir `
+            --mainExe SharpLiveBypass.exe `
+            --icon src/SharpLiveBypass.App/Assets/app.ico `
+            --outputDir $releaseDir
+
+          Copy-Item (Join-Path $env:GITHUB_WORKSPACE "proton-stage\proton-confgen.exe") `
+            (Join-Path $releaseDir "proton-confgen-$version-win-x64.exe") -Force
+          Copy-Item (Join-Path $env:GITHUB_WORKSPACE "proton-stage\proton-confgen-manifest.json") `
+            (Join-Path $releaseDir "proton-confgen-manifest.json") -Force
+
+          $sumsPath = Join-Path $releaseDir "SHA256SUMS.txt"
+          Get-ChildItem -Path $releaseDir -File | Sort-Object Name | ForEach-Object {
+            $h = (Get-FileHash -Algorithm SHA256 -Path $_.FullName).Hash.ToLowerInvariant()
+            "$h  $($_.Name)"
+          } | Set-Content -Path $sumsPath -Encoding UTF8
+
+      - name: Upload GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: SharpLiveBypass ${{ steps.meta.outputs.tag }}
+          draft: ${{ inputs.rascunho }}
+          prerelease: ${{ steps.meta.outputs.prerelease }}
+          generate_release_notes: true
+          files: |
+            releases-out/*

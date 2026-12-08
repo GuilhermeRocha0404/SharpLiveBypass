@@ -36,6 +36,8 @@ public sealed class OfficialDiscordDiscoveryTests
             Assert.Contains(stable.AppDirectory, allowed);
             Assert.Contains("Discord.exe", allowed);
             Assert.Contains("DiscordPTB.exe", allowed);
+            Assert.Contains(Path.GetFullPath(stable.SquirrelUpdaterPath!), allowed);
+            Assert.DoesNotContain("Update.exe", allowed, StringComparer.OrdinalIgnoreCase);
         }
         finally
         {

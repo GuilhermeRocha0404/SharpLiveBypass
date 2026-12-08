@@ -1,9 +1,11 @@
 ﻿<Window x:Class="SharpLiveBypass.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:tb="clr-namespace:H.NotifyIcon;assembly=H.NotifyIcon.Wpf"
         Title="SharpLiveBypass"
+        Icon="pack://application:,,,/Assets/app.ico"
         Width="510"
-        Height="720"
+        Height="740"
         MinWidth="450"
         MinHeight="580"
         AllowDrop="True"
@@ -14,7 +16,30 @@
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
     </Window.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <Grid>
+        <tb:TaskbarIcon x:Name="TrayIcon"
+                        IconSource="pack://application:,,,/Assets/app.ico"
+                        ToolTipText="{Binding TrayTooltip}"
+                        DoubleClickCommand="{Binding ShowWindowCommand}"
+                        NoLeftClickDelay="True">
+            <tb:TaskbarIcon.ContextMenu>
+                <ContextMenu>
+                    <MenuItem Header="Abrir SharpLiveBypass"
+                              Command="{Binding ShowWindowCommand}"
+                              FontWeight="SemiBold" />
+                    <MenuItem Header="{Binding ActionButtonText}"
+                              Command="{Binding ToggleTunnelCommand}"
+                              IsEnabled="{Binding CanToggleTunnel}" />
+                    <MenuItem Header="Reiniciar Discord"
+                              Command="{Binding RelaunchDiscordCommand}" />
+                    <Separator />
+                    <MenuItem Header="Sair (desliga o túnel)"
+                              Command="{Binding ExitApplicationCommand}" />
+                </ContextMenu>
+            </tb:TaskbarIcon.ContextMenu>
+        </tb:TaskbarIcon>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="20">
             <!-- Header -->
             <Grid Margin="0,0,0,16">
@@ -34,7 +59,7 @@
                     <TextBlock Text="SharpLiveBypass"
                                FontSize="20"
                                FontWeight="SemiBold" />
-                    <TextBlock Text="Túnel WireGuard nativo (.NET 11) para o Discord oficial"
+                    <TextBlock Text="Túnel WireGuard nativo (.NET 11) para o Discord"
                                FontSize="12"
                                Opacity="0.7" />
                 </StackPanel>
@@ -290,11 +315,83 @@
                     <TextBlock Text="{Binding WireSockSummary}"
                                TextWrapping="Wrap"
                                Margin="0,0,0,8" />
-                    <TextBlock Text="Discord oficial:" FontSize="12" Opacity="0.65" />
+
+                    <Button Content="{Binding InstallWireSockButtonText}"
+                            Command="{Binding InstallWireSockCommand}"
+                            IsEnabled="{Binding CanInstallWireSock}"
+                            Visibility="{Binding ShowInstallWireSockButton, Converter={StaticResource BoolToVis}}"
+                            Padding="10,7"
+                            Margin="0,0,0,6"
+                            HorizontalAlignment="Stretch" />
+
+                    <TextBlock Text="{Binding WireSockInstallProgressText}"
+                               Visibility="{Binding IsInstallingWireSock, Converter={StaticResource BoolToVis}}"
+                               FontSize="11.5"
+                               Opacity="0.8"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,8" />
+
+                    <TextBlock Text="Discord:" FontSize="12" Opacity="0.65" />
                     <TextBlock Text="{Binding DiscordSummary}"
                                TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
+
+            <!-- Settings & Updates -->
+            <Expander Header="Configurações e Atualizações"
+                      IsExpanded="False"
+                      Margin="0,0,0,12">
+                <StackPanel Margin="0,10,0,0">
+                    <CheckBox Content="Iniciar com o Windows (minimizado na bandeja)"
+                              IsChecked="{Binding StartWithWindows}"
+                              Margin="0,0,0,6" />
+                    <CheckBox Content="Minimizar para a bandeja ao fechar a janela (X)"
+                              IsChecked="{Binding MinimizeToTrayOnClose}"
+                              Margin="0,0,0,6" />
+                    <CheckBox Content="Reiniciar o Discord automaticamente ao ativar o túnel"
+                              IsChecked="{Binding AutoRelaunchDiscord}"
+                              Margin="0,0,0,6" />
+                    <CheckBox Content="Ativar túnel automaticamente ao iniciar com o Windows (pede UAC no login)"
+                              IsChecked="{Binding RestoreTunnelOnStartup}"
+                              Margin="0,0,0,12" />
+
+                    <TextBlock Text="Canal de atualizações (GitHub GuilhermeRocha0404/SharpLiveBypass)"
+                               FontSize="12"
+                               Opacity="0.75"
+                               Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding UpdateChannelOptions}"
+                              SelectedItem="{Binding SelectedUpdateChannel}"
+                              Margin="0,0,0,8" />
+
+                    <TextBlock Text="{Binding CurrentVersionDisplay}"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Margin="0,0,0,2" />
+                    <TextBlock Text="{Binding UpdateStatusText}"
+                               FontSize="11.5"
+                               Opacity="0.8"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,8" />
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Button Grid.Column="0"
+                                Content="Verificar atualizações"
+                                Command="{Binding CheckForUpdatesCommand}"
+                                IsEnabled="{Binding CanCheckUpdates}"
+                                Padding="10,6" />
+                        <Button Grid.Column="2"
+                                Content="Instalar e reiniciar"
+                                Command="{Binding ApplyUpdateCommand}"
+                                IsEnabled="{Binding CanApplyUpdate}"
+                                Padding="10,6" />
+                    </Grid>
+                </StackPanel>
+            </Expander>
 
             <!-- Live Redacted Logs -->
             <Expander Header="Logs de diagnóstico (segredos ocultos)"
@@ -312,5 +409,6 @@
                 </StackPanel>
             </Expander>
         </StackPanel>
-    </ScrollViewer>
+        </ScrollViewer>
+    </Grid>
 </Window>
