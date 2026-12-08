@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Version>0.1.0-alpha.1</Version>
+    <Product>SharpLiveBypass</Product>
+    <Company>SharpLiveBypass</Company>
+    <Description>Native Windows C# (.NET 11 + WPF) fork of GoLiveBypass</Description>
+  </PropertyGroup>
+</Project>
