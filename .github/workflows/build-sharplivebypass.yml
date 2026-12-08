@@ -58,6 +58,7 @@ jobs:
         uses: actions/setup-go@v6
         with:
           go-version-file: tools/proton-confgen/go.mod
+          cache-dependency-path: tools/proton-confgen/go.sum
 
       - name: Test proton-confgen (Go)
         working-directory: tools/proton-confgen
@@ -115,6 +116,7 @@ jobs:
         uses: actions/setup-go@v6
         with:
           go-version-file: tools/proton-confgen/go.mod
+          cache-dependency-path: tools/proton-confgen/go.sum
 
       - name: Build proton-confgen.exe + SHA-256 manifest
         working-directory: tools/proton-confgen
@@ -129,7 +131,8 @@ jobs:
           $env:CGO_ENABLED = "0"
 
           $exePath = Join-Path $outDir "proton-confgen.exe"
-          go build -buildvcs=false -trimpath -ldflags="-s -w -buildid=" -o $exePath .
+          go build -buildvcs=false -trimpath -ldflags="-s -w -buildid=" -o $exePath ./cmd/protonvpn-wg
+          if ($LASTEXITCODE -ne 0) { throw "go build falhou com código $LASTEXITCODE" }
 
           $hash = (Get-FileHash -Algorithm SHA256 -Path $exePath).Hash.ToLowerInvariant()
           $assetName = "proton-confgen-$version-win-x64.exe"
