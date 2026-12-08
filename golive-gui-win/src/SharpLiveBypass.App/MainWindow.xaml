@@ -62,24 +62,57 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!-- Botão Configurações (canto superior esquerdo, estilo original) -->
+                <!-- Botão Configurações (canto superior esquerdo, vetor nítido estilo original) -->
                 <Button Grid.Row="0"
                         Style="{StaticResource CircleIconButtonStyle}"
                         Command="{Binding OpenSettingsCommand}"
                         HorizontalAlignment="Left"
                         VerticalAlignment="Top"
                         ToolTip="Configurações, atualizações e diagnóstico">
-                    <TextBlock Text="⚙" FontSize="17" Margin="0,-1,0,0" />
+                    <Viewbox Width="17" Height="17" Stretch="Uniform">
+                        <Canvas Width="24" Height="24">
+                            <Path Data="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.8"
+                                  StrokeLineJoin="Round"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round" />
+                            <Ellipse Canvas.Left="9" Canvas.Top="9" Width="6" Height="6"
+                                     Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                     StrokeThickness="1.8" />
+                        </Canvas>
+                    </Viewbox>
                 </Button>
 
-                <!-- Cabeçalho Centralizado -->
+                <!-- Cabeçalho Centralizado (ícone vetorial nítido em qualquer DPI) -->
                 <StackPanel Grid.Row="0" HorizontalAlignment="Center" Margin="0,4,0,22">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,4">
-                        <Image Source="pack://application:,,,/Assets/app.ico"
-                               Width="24"
-                               Height="24"
-                               Margin="0,0,9,0"
-                               VerticalAlignment="Center" />
+                        <Viewbox Width="28"
+                                 Height="28"
+                                 Margin="0,0,10,0"
+                                 VerticalAlignment="Center"
+                                 Stretch="Uniform">
+                            <Canvas Width="100" Height="100">
+                                <Border Width="92" Height="92" Canvas.Left="4" Canvas.Top="4"
+                                        CornerRadius="22"
+                                        BorderBrush="#90818CF8"
+                                        BorderThickness="2.2">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#222042" Offset="0" />
+                                            <GradientStop Color="#12121A" Offset="1" />
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                </Border>
+                                <Polygon Points="50,17 77,27 75,54 50,83 25,54 23,27"
+                                         Fill="#18A5B4FC"
+                                         Stroke="#E8ECFF"
+                                         StrokeThickness="5"
+                                         StrokeLineJoin="Round" />
+                                <Polygon Points="55,27 36,52 49,52 44,73 65,46 51,46"
+                                         Fill="#6EE794" />
+                            </Canvas>
+                        </Viewbox>
                         <TextBlock Text="SharpLiveBypass"
                                    FontSize="24"
                                    FontWeight="Bold"
@@ -198,15 +231,41 @@
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <Button Grid.Column="0"
-                                            Content="⚡  Proton Otimizado"
                                             Tag="{Binding ProtonTabTag}"
                                             Style="{StaticResource ModeTabButtonStyle}"
-                                            Command="{Binding SelectProtonModeCommand}" />
+                                            Command="{Binding SelectProtonModeCommand}">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Viewbox Width="13" Height="13" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Data="M13 2L3 14h9l-1 8 10-12h-9l1-8z"
+                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                          StrokeThickness="2.2"
+                                                          StrokeLineJoin="Round"
+                                                          StrokeStartLineCap="Round"
+                                                          StrokeEndLineCap="Round" />
+                                                </Canvas>
+                                            </Viewbox>
+                                            <TextBlock Text="Proton Otimizado" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
                                     <Button Grid.Column="2"
-                                            Content="📄  Arquivo .conf"
                                             Tag="{Binding CustomTabTag}"
                                             Style="{StaticResource ModeTabButtonStyle}"
-                                            Command="{Binding SelectCustomModeCommand}" />
+                                            Command="{Binding SelectCustomModeCommand}">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Viewbox Width="13" Height="13" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Data="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6"
+                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                          StrokeThickness="2"
+                                                          StrokeLineJoin="Round"
+                                                          StrokeStartLineCap="Round"
+                                                          StrokeEndLineCap="Round" />
+                                                </Canvas>
+                                            </Viewbox>
+                                            <TextBlock Text="Arquivo .conf" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
                                 </Grid>
                             </Border>
 
@@ -334,11 +393,24 @@
                                                   SelectedItem="{Binding SelectedCountry}"
                                                   Height="34" />
                                         <Button Grid.Column="2"
-                                                Content="↻  Otimizar rota"
                                                 Style="{StaticResource SecondaryButtonStyle}"
                                                 Command="{Binding OptimizeProtonRouteCommand}"
                                                 IsEnabled="{Binding CanRunProtonAction}"
-                                                Height="34" />
+                                                Height="34">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Viewbox Width="13" Height="13" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                    <Canvas Width="24" Height="24">
+                                                        <Path Data="M20 11a8 8 0 0 0-14.5-4.6L4 8 M4 4v4h4 M4 13a8 8 0 0 0 14.5 4.6L20 16 M20 20v-4h-4"
+                                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                              StrokeThickness="2"
+                                                              StrokeLineJoin="Round"
+                                                              StrokeStartLineCap="Round"
+                                                              StrokeEndLineCap="Round" />
+                                                    </Canvas>
+                                                </Viewbox>
+                                                <TextBlock Text="Otimizar rota" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
                                     </Grid>
 
                                     <!-- Progresso da otimização -->
