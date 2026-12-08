@@ -1,6 +1,7 @@
 ﻿using System.ComponentModel;
 using System.Windows;
 using SharpLiveBypass.App.ViewModels;
+using SharpLiveBypass.App.Views;
 
 namespace SharpLiveBypass.App;
 
@@ -12,7 +13,10 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        _viewModel = new MainViewModel();
+        _viewModel = new MainViewModel
+        {
+            CaptchaPromptHandler = (url, paths) => ProtonCaptchaWindow.ShowCaptcha(this, url, paths)
+        };
         DataContext = _viewModel;
         Loaded += OnLoaded;
         Closing += OnClosing;
@@ -21,6 +25,13 @@ public partial class MainWindow : Window
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         await _viewModel.InitializeAsync();
+    }
+
+    private async void ProtonLoginButton_Click(object sender, RoutedEventArgs e)
+    {
+        var password = ProtonPasswordBox.Password;
+        ProtonPasswordBox.Clear();
+        await _viewModel.LoginProtonAsync(password);
     }
 
     private async void OnClosing(object? sender, CancelEventArgs e)

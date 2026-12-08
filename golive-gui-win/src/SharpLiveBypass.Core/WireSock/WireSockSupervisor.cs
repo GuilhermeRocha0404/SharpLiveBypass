@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
+using System.Text.RegularExpressions;
+using SharpLiveBypass.Core.WireGuard;
 
 namespace SharpLiveBypass.Core.WireSock;
 
@@ -11,16 +13,24 @@ public sealed record SupervisorOptions(
     string StopFlagPath,
     string StdoutLogPath,
     string StderrLogPath,
-    int GuiPid);
+    int GuiPid,
+    string? ReloadFlagPath = null);
 
 /// <summary>
 /// Headless elevated C# supervisor invoked via `SharpLiveBypass.exe --supervisor ...`.
 /// Replaces the original repo's runtime-generated PowerShell scripts with strict path validation,
-/// fail-closed ownership verification, and automatic WireSock teardown if the GUI stops or crashes.
+/// elevated config re-validation (blocking WireGuard hooks), fail-closed ownership verification,
+/// zero-UAC profile reload (--reload-flag), and automatic WireSock teardown if the GUI exits.
 /// </summary>
-public static class WireSockSupervisor
+public static partial class WireSockSupervisor
 {
     public const string SwitchName = "--supervisor";
+
+    [GeneratedRegex(@"^\s*(?:PreUp|PostUp|PreDown|PostDown|SaveConfig)\s*=", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
+    private static partial Regex DangerousDirectiveRegex();
+
+    [GeneratedRegex(@"^\s*#@ws:AllowedApps\s*=\s*\S+", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
+    private static partial Regex AllowedAppsDirectiveRegex();
 
     public static bool TryParseArgs(string[] args, out SupervisorOptions? options)
     {
@@ -51,7 +61,8 @@ public static class WireSockSupervisor
             return false;
         }
 
-        options = new SupervisorOptions(config, result, stopFlag, stdout, stderr, guiPid);
+        map.TryGetValue("--reload-flag", out var reloadFlag);
+        options = new SupervisorOptions(config, result, stopFlag, stdout, stderr, guiPid, reloadFlag);
         return true;
     }
 
@@ -60,6 +71,54 @@ public static class WireSockSupervisor
         using var identity = WindowsIdentity.GetCurrent();
         var principal = new WindowsPrincipal(identity);
         return principal.IsInRole(WindowsBuiltInRole.Administrator);
+    }
+
+    /// <summary>
+    /// Defense-in-depth validation executed inside the elevated boundary before starting or reloading WireSock:
+    /// refuses any WireGuard command hooks, validates WireGuard keys/endpoint, and requires #@ws:AllowedApps inside [Peer].
+    /// </summary>
+    public static (bool IsValid, string? Error) ValidateElevatedProfileContent(string content)
+    {
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            return (false, "WIRESOCK_PROFILE: Perfil WireSock vazio.");
+        }
+
+        var inPeerSection = false;
+        var hasAllowedAppsInPeer = false;
+
+        foreach (var rawLine in content.Split(["\r\n", "\n"], StringSplitOptions.None))
+        {
+            var trimmed = rawLine.Trim();
+            if (DangerousDirectiveRegex().IsMatch(trimmed))
+            {
+                return (false, "WIRESOCK_PROFILE: Diretiva de hook não permitida detectada no perfil elevado.");
+            }
+
+            if (trimmed.StartsWith('[') && trimmed.EndsWith(']'))
+            {
+                inPeerSection = string.Equals(trimmed, "[Peer]", StringComparison.OrdinalIgnoreCase);
+                continue;
+            }
+
+            if (inPeerSection && AllowedAppsDirectiveRegex().IsMatch(trimmed))
+            {
+                hasAllowedAppsInPeer = true;
+            }
+        }
+
+        if (!hasAllowedAppsInPeer)
+        {
+            return (false, "WIRESOCK_PROFILE: Regra #@ws:AllowedApps ausente na seção [Peer].");
+        }
+
+        var validation = WireGuardConfigValidator.ValidateAsync(content, resolveDns: false).GetAwaiter().GetResult();
+        if (!validation.IsValid)
+        {
+            return (false, $"WIRESOCK_PROFILE: {validation.Error}");
+        }
+
+        return (true, null);
     }
 
     public static int Run(SupervisorOptions options, AppPaths paths)
@@ -77,7 +136,8 @@ public static class WireSockSupervisor
             !paths.IsPathInsideDataDirectory(options.ResultPath) ||
             !paths.IsPathInsideDataDirectory(options.StopFlagPath) ||
             !paths.IsPathInsideDataDirectory(options.StdoutLogPath) ||
-            !paths.IsPathInsideDataDirectory(options.StderrLogPath))
+            !paths.IsPathInsideDataDirectory(options.StderrLogPath) ||
+            (!string.IsNullOrWhiteSpace(options.ReloadFlagPath) && !paths.IsPathInsideDataDirectory(options.ReloadFlagPath)))
         {
             WriteResultSafely(options.ResultPath, 1, "WIRESOCK_PROFILE: Caminho fora da pasta controlada do SharpLiveBypass foi recusado por segurança.");
             return 1;
@@ -86,6 +146,13 @@ public static class WireSockSupervisor
         if (!File.Exists(options.ConfigPath))
         {
             WriteResultSafely(options.ResultPath, 1, "WIRESOCK_PROFILE: Arquivo wiresock-discord.conf não encontrado.");
+            return 1;
+        }
+
+        var initialProfileCheck = ValidateElevatedProfileFile(options.ConfigPath);
+        if (!initialProfileCheck.IsValid)
+        {
+            WriteResultSafely(options.ResultPath, 1, initialProfileCheck.Error ?? "WIRESOCK_PROFILE: Perfil inválido.");
             return 1;
         }
 
@@ -98,6 +165,9 @@ public static class WireSockSupervisor
         }
 
         Process? wireSockProcess = null;
+        Task stdoutTask = Task.CompletedTask;
+        Task stderrTask = Task.CompletedTask;
+
         try
         {
             // 1. Fail-closed ownership check before touching any service or process.
@@ -123,47 +193,20 @@ public static class WireSockSupervisor
 
             TryDeleteFile(options.StopFlagPath);
             TryDeleteFile(options.StopFlagPath + ".result");
+            if (!string.IsNullOrWhiteSpace(options.ReloadFlagPath))
+            {
+                TryDeleteFile(options.ReloadFlagPath);
+                TryDeleteFile(options.ReloadFlagPath + ".result");
+            }
+
             Directory.CreateDirectory(Path.GetDirectoryName(options.StdoutLogPath)!);
             Directory.CreateDirectory(Path.GetDirectoryName(options.StderrLogPath)!);
 
             // 2. Launch WireSock in official application mode (-network-lock disabled for split-tunnel).
-            var startInfo = new ProcessStartInfo
+            var started = StartWireSockInstance(wsResolution.Candidate.ExecutablePath, options, paths, out wireSockProcess, out stdoutTask, out stderrTask, out var startError);
+            if (!started || wireSockProcess is null)
             {
-                FileName = wsResolution.Candidate.ExecutablePath,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                WorkingDirectory = Path.GetDirectoryName(wsResolution.Candidate.ExecutablePath) ?? paths.DataDirectory
-            };
-            startInfo.ArgumentList.Add("run");
-            startInfo.ArgumentList.Add("-config");
-            startInfo.ArgumentList.Add(options.ConfigPath);
-            startInfo.ArgumentList.Add("-log-level");
-            startInfo.ArgumentList.Add("info");
-            startInfo.ArgumentList.Add("-network-lock");
-            startInfo.ArgumentList.Add("disabled");
-
-            wireSockProcess = Process.Start(startInfo);
-            if (wireSockProcess is null)
-            {
-                WriteResultSafely(options.ResultPath, 1, "DIRECT_FAILED: Não foi possível iniciar wiresock-client.exe.");
-                return 1;
-            }
-
-            // Stream stdout/stderr asynchronously to disk without blocking the child pipe buffer.
-            var stdoutTask = PumpStreamToFileAsync(wireSockProcess.StandardOutput, options.StdoutLogPath);
-            var stderrTask = PumpStreamToFileAsync(wireSockProcess.StandardError, options.StderrLogPath);
-
-            // Wait 3 seconds to ensure WireSock did not exit immediately due to driver/profile failure.
-            if (wireSockProcess.WaitForExit(3000))
-            {
-                Task.WhenAll(stdoutTask, stderrTask).Wait(1500);
-                var captured = ReadCapturedSummary(options.StderrLogPath, options.StdoutLogPath);
-                WriteResultSafely(
-                    options.ResultPath,
-                    1,
-                    $"DIRECT_EXITED: codigo={wireSockProcess.ExitCode} {captured}".Trim());
+                WriteResultSafely(options.ResultPath, 1, startError ?? "DIRECT_FAILED: Falha ao iniciar wiresock-client.exe.");
                 return 1;
             }
 
@@ -172,8 +215,8 @@ public static class WireSockSupervisor
                 0,
                 $"DIRECT_RUNNING: pid={wireSockProcess.Id} supervisor={Environment.ProcessId}");
 
-            // 3. Supervise until stop flag appears, GUI exits, or WireSock itself terminates.
-            while (!wireSockProcess.HasExited)
+            // 3. Supervise until stop flag appears, GUI exits, reload flag triggers, or WireSock itself terminates.
+            while (wireSockProcess is not null && !wireSockProcess.HasExited)
             {
                 if (File.Exists(options.StopFlagPath))
                 {
@@ -187,6 +230,36 @@ public static class WireSockSupervisor
                 {
                     StopProcessCleanly(wireSockProcess);
                     return 0;
+                }
+
+                if (!string.IsNullOrWhiteSpace(options.ReloadFlagPath) && File.Exists(options.ReloadFlagPath))
+                {
+                    TryDeleteFile(options.ReloadFlagPath);
+                    var reloadValidation = ValidateElevatedProfileFile(options.ConfigPath);
+                    if (!reloadValidation.IsValid)
+                    {
+                        // Refuse tampered/invalid reload without tearing down the current live tunnel.
+                        WriteResultSafely(options.ReloadFlagPath + ".result", 1, reloadValidation.Error ?? "WIRESOCK_PROFILE: Perfil inválido.");
+                        continue;
+                    }
+
+                    StopProcessCleanly(wireSockProcess);
+                    wireSockProcess.Dispose();
+                    wireSockProcess = null;
+                    WaitTasksQuietly(stdoutTask, stderrTask, 1500);
+
+                    var reloaded = StartWireSockInstance(wsResolution.Candidate.ExecutablePath, options, paths, out wireSockProcess, out stdoutTask, out stderrTask, out var reloadError);
+                    if (!reloaded || wireSockProcess is null)
+                    {
+                        WriteResultSafely(options.ReloadFlagPath + ".result", 1, reloadError ?? "DIRECT_FAILED: Falha ao recarregar WireSock.");
+                        return 1;
+                    }
+
+                    WriteResultSafely(
+                        options.ReloadFlagPath + ".result",
+                        0,
+                        $"DIRECT_RUNNING: pid={wireSockProcess.Id} supervisor={Environment.ProcessId}");
+                    continue;
                 }
 
                 Thread.Sleep(250);
@@ -210,11 +283,91 @@ public static class WireSockSupervisor
         }
     }
 
+    private static (bool IsValid, string? Error) ValidateElevatedProfileFile(string configPath)
+    {
+        try
+        {
+            var raw = File.ReadAllText(configPath, Encoding.UTF8);
+            return ValidateElevatedProfileContent(raw);
+        }
+        catch (Exception ex)
+        {
+            return (false, $"WIRESOCK_PROFILE: Não foi possível ler o perfil elevado ({ex.Message}).");
+        }
+    }
+
+    private static bool StartWireSockInstance(
+        string wireSockExePath,
+        SupervisorOptions options,
+        AppPaths paths,
+        out Process? process,
+        out Task stdoutTask,
+        out Task stderrTask,
+        out string? errorDetail)
+    {
+        process = null;
+        stdoutTask = Task.CompletedTask;
+        stderrTask = Task.CompletedTask;
+        errorDetail = null;
+
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = wireSockExePath,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = Path.GetDirectoryName(wireSockExePath) ?? paths.DataDirectory
+        };
+        startInfo.ArgumentList.Add("run");
+        startInfo.ArgumentList.Add("-config");
+        startInfo.ArgumentList.Add(options.ConfigPath);
+        startInfo.ArgumentList.Add("-log-level");
+        startInfo.ArgumentList.Add("info");
+        startInfo.ArgumentList.Add("-network-lock");
+        startInfo.ArgumentList.Add("disabled");
+
+        process = Process.Start(startInfo);
+        if (process is null)
+        {
+            errorDetail = "DIRECT_FAILED: Não foi possível iniciar wiresock-client.exe.";
+            return false;
+        }
+
+        // Stream stdout/stderr asynchronously to disk without blocking the child pipe buffer.
+        stdoutTask = PumpStreamToFileAsync(process.StandardOutput, options.StdoutLogPath);
+        stderrTask = PumpStreamToFileAsync(process.StandardError, options.StderrLogPath);
+
+        // Wait 3 seconds to ensure WireSock did not exit immediately due to driver/profile failure.
+        if (process.WaitForExit(3000))
+        {
+            WaitTasksQuietly(stdoutTask, stderrTask, 1500);
+            var captured = ReadCapturedSummary(options.StderrLogPath, options.StdoutLogPath);
+            errorDetail = $"DIRECT_EXITED: codigo={process.ExitCode} {captured}".Trim();
+            process.Dispose();
+            process = null;
+            return false;
+        }
+
+        return true;
+    }
+
+    private static void WaitTasksQuietly(Task stdoutTask, Task stderrTask, int timeoutMs)
+    {
+        try
+        {
+            Task.WhenAll(stdoutTask, stderrTask).Wait(timeoutMs);
+        }
+        catch
+        {
+            // Best effort.
+        }
+    }
+
     private static void StopOwnedWireSock(WireSockOwnershipResult ownership, string expectedConfigPath)
     {
         foreach (var serviceName in ownership.ActiveServices)
         {
-            // Re-verify immediately before stopping.
             var check = WireSockOwnershipInspector.Evaluate(WireSockOwnershipInspector.CaptureNativeSnapshot(), expectedConfigPath);
             if (!check.IsReliable || !check.IsOwnedByApp)
             {

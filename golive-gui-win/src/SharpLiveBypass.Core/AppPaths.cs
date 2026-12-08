@@ -16,8 +16,13 @@ public sealed class AppPaths
     public string RuntimeDirectory { get; }
     public string WireGuardConfigPath { get; }
     public string WireSockProfilePath { get; }
+    public string WireSockReloadFlagPath { get; }
+    public string WireSockRebootMarkerPath { get; }
     public string SettingsPath { get; }
     public string WebView2UserDataDirectory { get; }
+    public string ProtonSessionPath { get; }
+    public string ProtonRoutePoolDirectory { get; }
+    public string ProtonRoutePoolManifestPath { get; }
 
     /// <summary>
     /// Optional read-only path to an existing Electron GoLiveBypass wireguard.conf
@@ -38,8 +43,13 @@ public sealed class AppPaths
         RuntimeDirectory = Path.Combine(DataDirectory, "runtime");
         WireGuardConfigPath = Path.Combine(DataDirectory, "wireguard.conf");
         WireSockProfilePath = Path.Combine(DataDirectory, "wiresock-discord.conf");
+        WireSockReloadFlagPath = Path.Combine(DataDirectory, "wiresock-reload.flag");
+        WireSockRebootMarkerPath = Path.Combine(DataDirectory, "wiresock-reboot-pending.json");
         SettingsPath = Path.Combine(DataDirectory, "settings.json");
         WebView2UserDataDirectory = Path.Combine(DataDirectory, "webview2");
+        ProtonSessionPath = Path.Combine(DataDirectory, "proton-session.json");
+        ProtonRoutePoolDirectory = Path.Combine(DataDirectory, "proton-route-pool");
+        ProtonRoutePoolManifestPath = Path.Combine(ProtonRoutePoolDirectory, "manifest.json");
         LegacyGoLiveBypassConfigPath = Path.Combine(normalizedRoot, "GoLiveBypass", "wireguard.conf");
     }
 

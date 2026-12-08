@@ -13,6 +13,7 @@ public enum TunnelState
     Inactive,
     Activating,
     Active,
+    Reloading,
     Deactivating,
     Error
 }
@@ -26,8 +27,8 @@ public sealed record TunnelActivationResult(
 
 /// <summary>
 /// Non-elevated GUI controller that builds the sanitized WireSock profile, launches the
-/// native elevated C# supervisor (1 UAC on start), monitors tunnel health, and stops
-/// cleanly via stop-flag without requesting a second UAC prompt.
+/// native elevated C# supervisor (1 UAC on start), supports zero-UAC profile reload for
+/// route switching / failover, monitors tunnel health, and stops cleanly via stop-flag.
 /// </summary>
 public sealed partial class WireSockTunnelController : IAsyncDisposable
 {
@@ -36,8 +37,10 @@ public sealed partial class WireSockTunnelController : IAsyncDisposable
     private readonly OfficialDiscordDiscovery _discordDiscovery;
     private readonly string _resultPath;
     private readonly string _stopFlagPath;
+    private readonly string _reloadFlagPath;
     private readonly string _stdoutLogPath;
     private readonly string _stderrLogPath;
+    private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
 
     private int? _wireSockPid;
     private int? _supervisorPid;
@@ -58,21 +61,22 @@ public sealed partial class WireSockTunnelController : IAsyncDisposable
 
         _resultPath = Path.Combine(_paths.DataDirectory, "supervisor-result.txt");
         _stopFlagPath = Path.Combine(_paths.DataDirectory, "wiresock-stop.flag");
+        _reloadFlagPath = _paths.WireSockReloadFlagPath;
         _stdoutLogPath = Path.Combine(_paths.LogsDirectory, "wiresock.stdout.log");
         _stderrLogPath = Path.Combine(_paths.LogsDirectory, "wiresock.stderr.log");
     }
 
     public async Task<TunnelActivationResult> ActivateAsync(CancellationToken cancellationToken = default)
     {
-        if (State is TunnelState.Activating or TunnelState.Deactivating)
+        if (!await _lifecycleLock.WaitAsync(0, cancellationToken).ConfigureAwait(false))
         {
             return new TunnelActivationResult(false, Message: "Já existe uma operação de túnel em andamento.", ErrorCode: "BUSY");
         }
 
-        State = TunnelState.Activating;
-
         try
         {
+            State = TunnelState.Activating;
+
             if (!File.Exists(_paths.WireGuardConfigPath))
             {
                 State = TunnelState.Inactive;
@@ -95,40 +99,20 @@ public sealed partial class WireSockTunnelController : IAsyncDisposable
                 _logger.Info("wiresock", $"WireSock SDK {wsResolution.Candidate.ExecutableVersion} encontrado.");
             }
 
-            // 1. Discover official Discord installations and build AllowedApps.
-            var installs = _discordDiscovery.Discover();
-            var allowedAppEntries = OfficialDiscordDiscovery.BuildAllowedAppEntries(installs);
-            var allowedApps = WireSockConfigBuilder.FormatAllowedApps(allowedAppEntries);
-
-            _logger.Info("discord", installs.Count > 0
-                ? $"Discord oficial detectado ({installs.Count}): {string.Join(", ", installs.Select(i => i.FlavourName))}."
-                : "Nenhuma instalação local do Discord oficial encontrada; usando fallback Discord.exe.");
-
-            // 2. Sanitize and write wiresock-discord.conf atomically.
-            var rawConf = await File.ReadAllTextAsync(_paths.WireGuardConfigPath, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
-            var validation = await WireGuardConfigValidator.ValidateAsync(rawConf, resolveDns: false, cancellationToken: cancellationToken).ConfigureAwait(false);
-            if (!validation.IsValid)
+            var profileResult = await WriteSanitizedProfileAsync(cancellationToken).ConfigureAwait(false);
+            if (!profileResult.Success)
             {
                 State = TunnelState.Error;
-                return new TunnelActivationResult(false, Message: validation.Error, ErrorCode: "WIRESOCK_PROFILE");
+                return profileResult;
             }
-
-            var profileContent = WireSockConfigBuilder.BuildWireSockProfile(rawConf, allowedApps);
-            Directory.CreateDirectory(_paths.DataDirectory);
-            Directory.CreateDirectory(_paths.LogsDirectory);
-
-            var tmpProfile = _paths.WireSockProfilePath + ".tmp";
-            var utf8NoBom = new UTF8Encoding(false);
-            await File.WriteAllTextAsync(tmpProfile, profileContent, utf8NoBom, cancellationToken).ConfigureAwait(false);
-            File.Move(tmpProfile, _paths.WireSockProfilePath, overwrite: true);
-
-            _logger.Info("wiresock", $"Perfil wiresock-discord.conf gerado (fingerprint={WireSockConfigBuilder.ComputeShortFingerprint(profileContent)}).");
 
             TryDeleteFile(_resultPath);
             TryDeleteFile(_stopFlagPath);
             TryDeleteFile(_stopFlagPath + ".result");
+            TryDeleteFile(_reloadFlagPath);
+            TryDeleteFile(_reloadFlagPath + ".result");
 
-            // 3. Launch elevated C# supervisor (1 UAC prompt).
+            // Launch elevated C# supervisor (1 UAC prompt).
             var currentExe = Environment.ProcessPath
                 ?? throw new InvalidOperationException("Não foi possível determinar o caminho do executável atual.");
 
@@ -137,6 +121,7 @@ public sealed partial class WireSockTunnelController : IAsyncDisposable
                 "--config", QuoteArg(_paths.WireSockProfilePath),
                 "--result", QuoteArg(_resultPath),
                 "--stop-flag", QuoteArg(_stopFlagPath),
+                "--reload-flag", QuoteArg(_reloadFlagPath),
                 "--stdout", QuoteArg(_stdoutLogPath),
                 "--stderr", QuoteArg(_stderrLogPath),
                 "--gui-pid", Environment.ProcessId.ToString());
@@ -206,7 +191,6 @@ public sealed partial class WireSockTunnelController : IAsyncDisposable
 
                     if (supervisorProcess.HasExited)
                     {
-                        // Give one brief moment for atomic result file visibility.
                         await Task.Delay(200, cancellationToken).ConfigureAwait(false);
                         if (File.Exists(_resultPath)) continue;
 
@@ -238,20 +222,115 @@ public sealed partial class WireSockTunnelController : IAsyncDisposable
             _logger.Error("wiresock", $"Erro inesperado na ativação: {ex.Message}");
             return new TunnelActivationResult(false, Message: ex.Message, ErrorCode: "WIRESOCK_UNKNOWN");
         }
+        finally
+        {
+            _lifecycleLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Reloads the active WireSock instance with the updated wireguard.conf without requesting a second UAC prompt.
+    /// Used by automatic Proton route failover and manual route switching while the tunnel is active.
+    /// </summary>
+    public async Task<TunnelActivationResult> ReloadActiveProfileAsync(CancellationToken cancellationToken = default)
+    {
+        await _lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (State != TunnelState.Active || _supervisorPid is not int supPid || !IsPidAlive(supPid))
+            {
+                return new TunnelActivationResult(
+                    false,
+                    Message: "O supervisor elevado não está ativo para recarregar o perfil sem UAC.",
+                    ErrorCode: "SUPERVISOR_NOT_RUNNING");
+            }
+
+            State = TunnelState.Reloading;
+
+            if (!File.Exists(_paths.WireGuardConfigPath))
+            {
+                State = IsTrackedProcessAlive() ? TunnelState.Active : TunnelState.Error;
+                return new TunnelActivationResult(false, Message: "Arquivo wireguard.conf não encontrado.", ErrorCode: "CONFIG_MISSING");
+            }
+
+            var profileResult = await WriteSanitizedProfileAsync(cancellationToken).ConfigureAwait(false);
+            if (!profileResult.Success)
+            {
+                State = IsTrackedProcessAlive() ? TunnelState.Active : TunnelState.Error;
+                return profileResult;
+            }
+
+            var resultPath = _reloadFlagPath + ".result";
+            TryDeleteFile(resultPath);
+            await File.WriteAllTextAsync(_reloadFlagPath, "reload", new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
+            _logger.Info("wiresock", "Solicitando recarga do perfil WireSock sem novo UAC.");
+
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(20);
+            while (DateTimeOffset.UtcNow < deadline)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (File.Exists(resultPath))
+                {
+                    var text = await ReadAllTextSharedAsync(resultPath, cancellationToken).ConfigureAwait(false);
+                    var parsed = ParseResultFile(text);
+                    if (parsed is not null)
+                    {
+                        TryDeleteFile(resultPath);
+                        if (parsed.Value.Code == 0)
+                        {
+                            var match = DirectRunningRegex().Match(parsed.Value.Detail);
+                            if (match.Success)
+                            {
+                                _wireSockPid = int.Parse(match.Groups[1].Value);
+                                _supervisorPid = int.Parse(match.Groups[2].Value);
+                                State = TunnelState.Active;
+                                _logger.Info("wiresock", $"Perfil recarregado com sucesso sem UAC (WireSock PID={_wireSockPid}).");
+                                return new TunnelActivationResult(true, _wireSockPid, _supervisorPid, "Rota atualizada sem novo UAC.");
+                            }
+                        }
+
+                        var friendly = MapErrorMessage(parsed.Value.Detail, out var code);
+                        _logger.Warn("wiresock", $"Falha ao recarregar perfil: {parsed.Value.Detail}");
+                        State = IsTrackedProcessAlive() ? TunnelState.Active : TunnelState.Error;
+
+                        return new TunnelActivationResult(false, Message: friendly, ErrorCode: code);
+                    }
+                }
+
+                if (!IsPidAlive(supPid))
+                {
+                    State = TunnelState.Error;
+                    _wireSockPid = null;
+                    _supervisorPid = null;
+                    return new TunnelActivationResult(false, Message: "O supervisor encerrou durante a troca de rota.", ErrorCode: "SUPERVISOR_EXITED");
+                }
+
+                await Task.Delay(150, cancellationToken).ConfigureAwait(false);
+            }
+
+            State = IsTrackedProcessAlive() ? TunnelState.Active : TunnelState.Error;
+            return new TunnelActivationResult(false, Message: "Tempo limite excedido aguardando recarga da rota.", ErrorCode: "WIRESOCK_TIMEOUT");
+        }
+        finally
+        {
+            _lifecycleLock.Release();
+        }
     }
 
     public async Task<bool> DeactivateAsync(CancellationToken cancellationToken = default)
     {
-        if (State == TunnelState.Inactive && !IsTrackedProcessAlive())
-        {
-            return true;
-        }
-
-        State = TunnelState.Deactivating;
-        _logger.Info("wiresock", "Solicitando desligamento do túnel via sinal ao supervisor (sem novo UAC).");
-
+        await _lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (State == TunnelState.Inactive && !IsTrackedProcessAlive())
+            {
+                return true;
+            }
+
+            State = TunnelState.Deactivating;
+            _logger.Info("wiresock", "Solicitando desligamento do túnel via sinal ao supervisor (sem novo UAC).");
+
             Directory.CreateDirectory(_paths.DataDirectory);
             await File.WriteAllTextAsync(_stopFlagPath, "stop", Encoding.UTF8, cancellationToken).ConfigureAwait(false);
 
@@ -288,6 +367,10 @@ public sealed partial class WireSockTunnelController : IAsyncDisposable
             _logger.Error("wiresock", $"Erro ao desativar túnel: {ex.Message}");
             return false;
         }
+        finally
+        {
+            _lifecycleLock.Release();
+        }
     }
 
     public bool IsTrackedProcessAlive()
@@ -310,15 +393,36 @@ public sealed partial class WireSockTunnelController : IAsyncDisposable
             }
 
             using var fs = new FileStream(_stdoutLogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            const long maxTail = 96 * 1024;
-            if (fs.Length > maxTail)
+            const int headMaxBytes = 8 * 1024;
+            const int tailMaxBytes = 96 * 1024;
+
+            var length = fs.Length;
+            string head = string.Empty;
+            string tail;
+
+            if (length <= tailMaxBytes)
             {
-                fs.Seek(-maxTail, SeekOrigin.End);
+                using var sr = new StreamReader(fs, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+                tail = sr.ReadToEnd();
+            }
+            else
+            {
+                var headBytes = new byte[(int)Math.Min(length, headMaxBytes)];
+                var headRead = fs.Read(headBytes, 0, headBytes.Length);
+                head = Encoding.UTF8.GetString(headBytes, 0, headRead);
+
+                fs.Seek(-tailMaxBytes, SeekOrigin.End);
+                var tailBytes = new byte[tailMaxBytes];
+                var tailRead = fs.Read(tailBytes, 0, tailBytes.Length);
+                tail = Encoding.UTF8.GetString(tailBytes, 0, tailRead);
+                var firstNewLine = tail.IndexOf('\n');
+                if (firstNewLine >= 0 && firstNewLine + 1 < tail.Length)
+                {
+                    tail = tail[(firstNewLine + 1)..];
+                }
             }
 
-            using var sr = new StreamReader(fs, Encoding.UTF8);
-            var content = sr.ReadToEnd();
-            return WireSockLogAnalyzer.Summarize(content, DateTimeOffset.Now);
+            return WireSockLogAnalyzer.Summarize(tail, DateTimeOffset.Now, headContent: head);
         }
         catch
         {
@@ -333,6 +437,38 @@ public sealed partial class WireSockTunnelController : IAsyncDisposable
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             await DeactivateAsync(cts.Token).ConfigureAwait(false);
         }
+
+        _lifecycleLock.Dispose();
+    }
+
+    private async Task<TunnelActivationResult> WriteSanitizedProfileAsync(CancellationToken cancellationToken)
+    {
+        var installs = _discordDiscovery.Discover();
+        var allowedAppEntries = OfficialDiscordDiscovery.BuildAllowedAppEntries(installs);
+        var allowedApps = WireSockConfigBuilder.FormatAllowedApps(allowedAppEntries);
+
+        _logger.Info("discord", installs.Count > 0
+            ? $"Discord oficial detectado ({installs.Count}): {string.Join(", ", installs.Select(i => i.FlavourName))}."
+            : "Nenhuma instalação local do Discord oficial encontrada; usando fallback Discord.exe.");
+
+        var rawConf = await File.ReadAllTextAsync(_paths.WireGuardConfigPath, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+        var validation = await WireGuardConfigValidator.ValidateAsync(rawConf, resolveDns: false, cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (!validation.IsValid)
+        {
+            return new TunnelActivationResult(false, Message: validation.Error, ErrorCode: "WIRESOCK_PROFILE");
+        }
+
+        var profileContent = WireSockConfigBuilder.BuildWireSockProfile(rawConf, allowedApps);
+        Directory.CreateDirectory(_paths.DataDirectory);
+        Directory.CreateDirectory(_paths.LogsDirectory);
+
+        var tmpProfile = _paths.WireSockProfilePath + ".tmp";
+        var utf8NoBom = new UTF8Encoding(false);
+        await File.WriteAllTextAsync(tmpProfile, profileContent, utf8NoBom, cancellationToken).ConfigureAwait(false);
+        File.Move(tmpProfile, _paths.WireSockProfilePath, overwrite: true);
+
+        _logger.Info("wiresock", $"Perfil wiresock-discord.conf gerado (fingerprint={WireSockConfigBuilder.ComputeShortFingerprint(profileContent)}).");
+        return new TunnelActivationResult(true);
     }
 
     private static (int Code, string Detail)? ParseResultFile(string content)
