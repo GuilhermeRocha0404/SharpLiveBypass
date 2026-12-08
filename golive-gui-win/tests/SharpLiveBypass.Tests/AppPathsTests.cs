@@ -27,4 +27,19 @@ public sealed class AppPathsTests
         Assert.False(paths.IsPathInsideDataDirectory(paths.LegacyGoLiveBypassConfigPath));
         Assert.False(paths.IsPathInsideDataDirectory(Path.Combine(paths.DataDirectory, "..", "SharpLiveBypass-evil", "a.conf")));
     }
+
+    [Fact]
+    public void CreateDefault_NeverCollidesWithVelopackLocalAppDataInstallDirectory()
+    {
+        var paths = AppPaths.CreateDefault();
+        var velopackInstallDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            AppPaths.AppName);
+
+        Assert.False(
+            string.Equals(
+                Path.GetFullPath(paths.DataDirectory).TrimEnd('\\', '/'),
+                Path.GetFullPath(velopackInstallDir).TrimEnd('\\', '/'),
+                StringComparison.OrdinalIgnoreCase));
+    }
 }

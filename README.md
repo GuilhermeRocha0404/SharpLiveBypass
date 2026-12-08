@@ -20,7 +20,7 @@ Ele cria um túnel WireGuard (via **WireSock Secure Connect SDK**) **exclusivame
   - Inicialização com o Windows via API nativa do Registro (`HKCU\...\Run`, sem chamar `reg.exe`).
   - Instalador oficial do **WireSock Secure Connect SDK `3.8.2.1`** embutido, com verificação de integridade SHA-256.
   - Atualizações automáticas via **Velopack** (canais `Estável` e `Beta`, apontando exclusivamente para este repositório).
-- **Coexistência segura:** todos os arquivos ficam isolados em `%LocalAppData%\SharpLiveBypass` e o app nunca encerra instâncias externas do WireSock.
+- **Coexistência segura:** todos os arquivos de dados ficam isolados em `%AppData%\SharpLiveBypass` (sem conflitar com a pasta do instalador nem com o GoLiveBypass original) e o app nunca encerra instâncias externas do WireSock.
 
 ---
 
@@ -39,7 +39,7 @@ Ele cria um túnel WireGuard (via **WireSock Secure Connect SDK**) **exclusivame
 ## Segurança e Privacidade
 
 - **Zero PowerShell ou `reg.exe` em tempo de execução.**
-- **Segredos protegidos:** senhas, códigos 2FA, tokens CAPTCHA e chaves privadas WireGuard nunca são gravados em `settings.json` e são ocultados automaticamente nos logs (`%LocalAppData%\SharpLiveBypass\logs\gui.log`).
+- **Segredos protegidos:** senhas, códigos 2FA, tokens CAPTCHA e chaves privadas WireGuard nunca são gravados em `settings.json` e são ocultados automaticamente nos logs (`%AppData%\SharpLiveBypass\logs\gui.log`).
 - **Escopo estrito:** apenas os executáveis oficiais do Discord são roteados pelo túnel.
 
 ---

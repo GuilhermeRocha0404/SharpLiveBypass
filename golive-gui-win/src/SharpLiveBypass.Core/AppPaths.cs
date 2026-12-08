@@ -30,15 +30,19 @@ public sealed class AppPaths
     /// </summary>
     public string LegacyGoLiveBypassConfigPath { get; }
 
-    public AppPaths(string localAppDataRoot)
+    public AppPaths(string dataRoot, string? legacyLocalAppDataRoot = null)
     {
-        if (string.IsNullOrWhiteSpace(localAppDataRoot))
+        if (string.IsNullOrWhiteSpace(dataRoot))
         {
-            throw new ArgumentException("LocalAppData root cannot be empty.", nameof(localAppDataRoot));
+            throw new ArgumentException("Data root cannot be empty.", nameof(dataRoot));
         }
 
-        var normalizedRoot = Path.GetFullPath(localAppDataRoot);
-        DataDirectory = Path.Combine(normalizedRoot, AppName);
+        var normalizedDataRoot = Path.GetFullPath(dataRoot);
+        var normalizedLegacyRoot = string.IsNullOrWhiteSpace(legacyLocalAppDataRoot)
+            ? normalizedDataRoot
+            : Path.GetFullPath(legacyLocalAppDataRoot);
+
+        DataDirectory = Path.Combine(normalizedDataRoot, AppName);
         LogsDirectory = Path.Combine(DataDirectory, "logs");
         RuntimeDirectory = Path.Combine(DataDirectory, "runtime");
         WireGuardConfigPath = Path.Combine(DataDirectory, "wireguard.conf");
@@ -50,13 +54,16 @@ public sealed class AppPaths
         ProtonSessionPath = Path.Combine(DataDirectory, "proton-session.json");
         ProtonRoutePoolDirectory = Path.Combine(DataDirectory, "proton-route-pool");
         ProtonRoutePoolManifestPath = Path.Combine(ProtonRoutePoolDirectory, "manifest.json");
-        LegacyGoLiveBypassConfigPath = Path.Combine(normalizedRoot, "GoLiveBypass", "wireguard.conf");
+        LegacyGoLiveBypassConfigPath = Path.Combine(normalizedLegacyRoot, "GoLiveBypass", "wireguard.conf");
     }
 
     public static AppPaths CreateDefault()
     {
+        // Use %AppData%\SharpLiveBypass (Roaming) for user data so it never collides with
+        // Velopack's install directory (%LocalAppData%\SharpLiveBypass).
+        var roamingAppData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return new AppPaths(localAppData);
+        return new AppPaths(roamingAppData, localAppData);
     }
 
     public bool IsPathInsideDataDirectory(string candidatePath)
