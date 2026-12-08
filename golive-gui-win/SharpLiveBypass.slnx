@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SharpLiveBypass.App/SharpLiveBypass.App.csproj" />
+    <Project Path="src/SharpLiveBypass.Core/SharpLiveBypass.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SharpLiveBypass.Tests/SharpLiveBypass.Tests.csproj" />
+  </Folder>
+</Solution>
