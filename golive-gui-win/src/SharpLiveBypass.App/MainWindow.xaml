@@ -1,29 +1,167 @@
 ﻿<Window x:Class="SharpLiveBypass.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
-        xmlns:tb="clr-namespace:H.NotifyIcon;assembly=H.NotifyIcon.Wpf"
         Title="SharpLiveBypass"
-        Width="440"
-        Height="560"
-        MinWidth="400"
-        MinHeight="480"
+        Width="480"
+        Height="640"
+        MinWidth="430"
+        MinHeight="540"
+        AllowDrop="True"
+        Drop="Window_Drop"
+        DragOver="Window_DragOver"
         WindowStartupLocation="CenterScreen">
-    <Grid Margin="20">
-        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-            <TextBlock Text="SharpLiveBypass"
-                       FontSize="22"
-                       FontWeight="SemiBold"
-                       HorizontalAlignment="Center"
-                       Margin="0,0,0,8" />
-            <TextBlock Text="Base .NET 11 + WPF Fluent pronta para a Fatia 1."
-                       Opacity="0.8"
-                       HorizontalAlignment="Center"
-                       Margin="0,0,0,16" />
-            <Button Content="Ativar túnel (em breve)"
-                    IsEnabled="False"
-                    Padding="20,10"
-                    HorizontalAlignment="Center" />
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    </Window.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="20">
+            <!-- Header -->
+            <Grid Margin="0,0,0,16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Ellipse Width="14"
+                         Height="14"
+                         VerticalAlignment="Center"
+                         Margin="0,0,10,0"
+                         Fill="{Binding StatusAccentBrush}" />
+
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="SharpLiveBypass"
+                               FontSize="20"
+                               FontWeight="SemiBold" />
+                    <TextBlock Text="Túnel WireGuard nativo (.NET 11) para o Discord oficial"
+                               FontSize="12"
+                               Opacity="0.7" />
+                </StackPanel>
+
+                <Button Grid.Column="2"
+                        Content="Atualizar"
+                        Command="{Binding RefreshEnvironmentCommand}"
+                        Padding="12,6"
+                        VerticalAlignment="Center" />
+            </Grid>
+
+            <!-- Status & Primary Action Card -->
+            <Border BorderThickness="1"
+                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                    CornerRadius="8"
+                    Padding="16"
+                    Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="{Binding StatusTitle}"
+                               FontSize="18"
+                               FontWeight="SemiBold"
+                               Margin="0,0,0,4" />
+                    <TextBlock Text="{Binding StatusDetail}"
+                               TextWrapping="Wrap"
+                               Opacity="0.8"
+                               Margin="0,0,0,14" />
+
+                    <Button Content="{Binding ActionButtonText}"
+                            Command="{Binding ToggleTunnelCommand}"
+                            IsEnabled="{Binding CanToggleTunnel}"
+                            FontSize="14"
+                            FontWeight="SemiBold"
+                            Padding="16,10"
+                            HorizontalAlignment="Stretch" />
+                </StackPanel>
+            </Border>
+
+            <!-- Feedback Banner -->
+            <Border BorderThickness="1"
+                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                    CornerRadius="8"
+                    Padding="12"
+                    Margin="0,0,0,12">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Visibility" Value="Visible" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding BannerMessage}" Value="{x:Null}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding BannerMessage}" Value="">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <TextBlock Text="{Binding BannerMessage}"
+                           TextWrapping="Wrap"
+                           FontSize="12.5" />
+            </Border>
+
+            <!-- WireGuard Profile Card -->
+            <Border BorderThickness="1"
+                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                    CornerRadius="8"
+                    Padding="16"
+                    Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="Perfil WireGuard (.conf)"
+                               FontSize="14"
+                               FontWeight="SemiBold"
+                               Margin="0,0,0,6" />
+                    <TextBlock Text="{Binding ConfigSummary}"
+                               TextWrapping="Wrap"
+                               Opacity="0.85"
+                               Margin="0,0,0,12" />
+
+                    <Button Content="Importar .conf já configurado do GoLiveBypass"
+                            Command="{Binding ImportFromLegacyGoLiveCommand}"
+                            Visibility="{Binding CanImportFromLegacyGoLive, Converter={StaticResource BoolToVis}}"
+                            Padding="12,8"
+                            Margin="0,0,0,8"
+                            HorizontalAlignment="Stretch" />
+
+                    <Button Content="Escolher arquivo .conf (ou arraste aqui)..."
+                            Command="{Binding BrowseConfigFileCommand}"
+                            Padding="12,8"
+                            HorizontalAlignment="Stretch" />
+                </StackPanel>
+            </Border>
+
+            <!-- Environment Card -->
+            <Border BorderThickness="1"
+                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                    CornerRadius="8"
+                    Padding="16"
+                    Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="Ambiente detectado"
+                               FontSize="14"
+                               FontWeight="SemiBold"
+                               Margin="0,0,0,8" />
+                    <TextBlock Text="WireSock:" FontSize="12" Opacity="0.65" />
+                    <TextBlock Text="{Binding WireSockSummary}"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,8" />
+                    <TextBlock Text="Discord oficial:" FontSize="12" Opacity="0.65" />
+                    <TextBlock Text="{Binding DiscordSummary}"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <!-- Live Redacted Logs -->
+            <Expander Header="Logs de diagnóstico (segredos ocultos)"
+                      IsExpanded="False">
+                <StackPanel Margin="0,8,0,0">
+                    <ListBox ItemsSource="{Binding LogLines}"
+                             Height="140"
+                             FontFamily="Consolas"
+                             FontSize="11"
+                             Margin="0,0,0,8" />
+                    <Button Content="Abrir pasta de logs"
+                            Command="{Binding OpenLogsFolderCommand}"
+                            Padding="10,6"
+                            HorizontalAlignment="Right" />
+                </StackPanel>
+            </Expander>
         </StackPanel>
-    </Grid>
+    </ScrollViewer>
 </Window>

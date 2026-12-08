@@ -1,23 +1,60 @@
-﻿using System.Text;
+﻿using System.ComponentModel;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
-using System.Windows.Shapes;
+using SharpLiveBypass.App.ViewModels;
 
 namespace SharpLiveBypass.App;
 
-/// <summary>
-/// Interaction logic for MainWindow.xaml
-/// </summary>
 public partial class MainWindow : Window
 {
+    private readonly MainViewModel _viewModel;
+    private bool _shutdownCompleted;
+
     public MainWindow()
     {
         InitializeComponent();
+        _viewModel = new MainViewModel();
+        DataContext = _viewModel;
+        Loaded += OnLoaded;
+        Closing += OnClosing;
+    }
+
+    private async void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.InitializeAsync();
+    }
+
+    private async void OnClosing(object? sender, CancelEventArgs e)
+    {
+        if (_shutdownCompleted || !_viewModel.IsTunnelActive)
+        {
+            return;
+        }
+
+        // Prevent leaving an orphaned tunnel when the user closes the window.
+        e.Cancel = true;
+        await _viewModel.DisposeAsync();
+        _shutdownCompleted = true;
+        Close();
+    }
+
+    private void Window_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop)
+            ? DragDropEffects.Copy
+            : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private async void Window_Drop(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop))
+        {
+            return;
+        }
+
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
+        {
+            await _viewModel.ImportConfigFileAsync(files[0]);
+        }
     }
 }
