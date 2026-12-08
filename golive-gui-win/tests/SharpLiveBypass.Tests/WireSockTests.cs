@@ -92,7 +92,7 @@ public sealed class WireSockTests
     [Fact]
     public void WireSockLogAnalyzer_SummarizesHandshakeKeepaliveAndSanitizesWarnings()
     {
-        var now = new DateTimeOffset(2026, 12, 8, 12, 0, 30, TimeSpan.FromHours(-3));
+        var now = new DateTimeOffset(new DateTime(2026, 12, 8, 12, 0, 30, DateTimeKind.Local));
         var log = """
             2026-12-08 11:59:00 {"log_level":"info","message":"Tunnel has started"}
             2026-12-08 11:59:05 {"log_level":"info","message":"Handshake initiation sent"}
