@@ -68,6 +68,10 @@ Para mais detalhes técnicos, consulte [golive-gui-win/README.md](golive-gui-win
 
 ---
 
+## Bugs e suporte
+
+O SharpLiveBypass é um port em C# do [GoLiveBypass](https://github.com/bezumiya/GoLiveBypass). Bugs do **app SharpLiveBypass** devem ser abertos aqui, pela aba Issues. Problemas do Discord ou do WireSock em si não são corrigidos por este projeto.
+
 ## Licença e Créditos
 
 Distribuído sob a licença **GNU General Public License v3.0 (GPL-3.0)** — consulte o arquivo [LICENSE](LICENSE).

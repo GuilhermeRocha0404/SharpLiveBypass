@@ -1,0 +1,86 @@
+name: Relatar um bug
+description: O app não funciona como esperado
+labels: ["bug", "triagem"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por relatar! Quanto mais detalhes, mais rápido consigo investigar.
+        Este repositório é um port em C# do GoLiveBypass. Aqui ficam os bugs do **SharpLiveBypass**.
+  - type: textarea
+    id: o-que-aconteceu
+    attributes:
+      label: O que aconteceu?
+      description: Descreva o problema e o que você esperava que acontecesse.
+    validations:
+      required: true
+  - type: textarea
+    id: passos
+    attributes:
+      label: Como reproduzir
+      description: Passo a passo do que você fez até o problema aparecer.
+      placeholder: |
+        1. Abri o app
+        2. Cliquei em ...
+        3. Iniciei a live
+    validations:
+      required: true
+  - type: input
+    id: versao-app
+    attributes:
+      label: Versão do SharpLiveBypass
+      placeholder: "0.1.0-beta.1"
+    validations:
+      required: true
+  - type: input
+    id: versao-windows
+    attributes:
+      label: Versão do Windows
+      placeholder: "Windows 11 23H2"
+    validations:
+      required: true
+  - type: dropdown
+    id: discord-canal
+    attributes:
+      label: Qual Discord você usa?
+      options:
+        - Stable
+        - PTB
+        - Canary
+        - Outro
+    validations:
+      required: true
+  - type: input
+    id: versao-discord
+    attributes:
+      label: Versão do Discord
+      description: Em Configurações > Informações do app (rodapé das configurações).
+    validations:
+      required: false
+  - type: input
+    id: versao-wiresock
+    attributes:
+      label: Versão do WireSock
+      description: Se souber. Pode deixar em branco.
+    validations:
+      required: false
+  - type: dropdown
+    id: funcionava-antes
+    attributes:
+      label: Já funcionou antes?
+      options:
+        - Nunca funcionou
+        - Funcionava e parou depois de atualizar o app
+        - Funcionava e parou depois de atualizar o Discord
+        - Funcionava e parou sem eu mudar nada
+        - Não sei
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs ou capturas de tela
+      description: Cole o log do app ou arraste imagens. Remova qualquer dado pessoal (IP, e-mail, tokens).
+      render: text
+    validations:
+      required: false

@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Projeto original (GoLiveBypass)
+    url: https://github.com/bezumiya/GoLiveBypass
+    about: Este repositório é um port em C#. Problemas do Discord, do WireSock ou do projeto original ficam por lá.
